@@ -6,6 +6,6 @@ import {adminOnly} from '../middlewares/adminOnly.js';
 const router = Router();
 
 router.get('/employee', auth, adminOnly, getLecturers);
-router.get('/:id', auth, adminOnly, getLecturerById);
+router.get('/get-lecturer/:id', auth, adminOnly, getLecturerById);
 
 export default router;

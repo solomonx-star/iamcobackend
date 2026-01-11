@@ -262,3 +262,53 @@ export const getClassesWithSubjectSummary = async (req, res) => {
   }
 };
 
+
+export const getStudentByClass = async (req, res) => {
+  try {
+    const { classId } = req.params;
+
+    if (!classId) {
+      return res.status(400).json({ message: "classId is required" });
+    }
+
+    const classData = await Class.findOne({
+      _id: classId,
+      institute: req.user.institute,
+    }).populate({
+      path: "students",
+      select: "fullName email studentProfile profilePhoto isActive",
+    }).lean();
+
+    if (!classData) {
+      return res.status(404).json({ message: "Class not found" });
+    }
+
+    const students = classData.students.map((student) => ({
+      _id: student._id,
+      fullName: student.fullName,
+      email: student.email,
+      registrationNumber: student.studentProfile?.registrationNumber,
+      dateOfAdmission: student.studentProfile?.dateOfAdmission,
+      dateOfBirth: student.studentProfile?.dateOfBirth,
+      gender: student.studentProfile?.gender,
+      mobileNumber: student.studentProfile?.mobileNumber,
+      address: student.studentProfile?.address,
+      bloodGroup: student.studentProfile?.bloodGroup,
+      profilePhoto: student.profilePhoto,
+      isActive: student.isActive,
+    }));
+
+    res.status(200).json({
+      statusCode: 200,
+      class: {
+        _id: classData._id,
+        name: classData.name,
+      },
+      count: students.length,
+      students,
+    });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+

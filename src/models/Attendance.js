@@ -11,11 +11,26 @@ const attendanceSchema = new mongoose.Schema(
     class: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Class",
-      required: true,
+      default: null,
+    },
+    lecturer: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      default: null,
     },
     date: {
       type: Date,
       required: true,
+    },
+    type: {
+      type: String,
+      enum: ["student", "employee"],
+      default: "student",
+    },
+    status: {
+      type: String,
+      enum: ["present", "absent", "leave"],
+      default: "present",
     },
     records: [
       {
@@ -37,6 +52,16 @@ const attendanceSchema = new mongoose.Schema(
     },
   },
   { timestamps: true }
+);
+
+attendanceSchema.index(
+  { institute: 1, class: 1, date: 1, type: 1 },
+  { unique: true, partialFilterExpression: { type: "student" } }
+);
+
+attendanceSchema.index(
+  { institute: 1, lecturer: 1, date: 1, type: 1 },
+  { unique: true, partialFilterExpression: { type: "lecturer" } }
 );
 
 export default mongoose.model("Attendance", attendanceSchema);

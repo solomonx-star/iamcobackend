@@ -17,6 +17,8 @@ import submissionRoutes from './routes/submission.route.js';
 import attendanceRoutes from './routes/attendance.route.js';
 import feeStructureRoutes from './routes/feeStructure.route.js';
 import themeRoutes from './routes/theme.route.js';
+import salaryRoutes from './routes/salary.route.js';
+import accountRoutes from './routes/account.route.js';
 
 const app = express();
 
@@ -48,6 +50,8 @@ app.use('/api/v1/assignment', assignmentRoutes);
 app.use('/api/v1/submission', submissionRoutes);
 app.use('/api/v1/attendance', attendanceRoutes);
 app.use('/api/v1/fees-structure', feeStructureRoutes);
+app.use('/api/v1/salary', salaryRoutes);
+app.use('/api/v1/account', accountRoutes);
 app.use('/api/v1/theme', themeRoutes);
 
 // Error handler (last)

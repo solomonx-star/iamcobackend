@@ -19,13 +19,22 @@ export const getLecturers = async (req, res) => {
 
 export const getLecturerById = async (req, res) => {
   try {
-    const lecturer = await User.findById(req.params.id).populate(
-      'institute',
-      'name'
-    );
-    if (!lecturer || lecturer.role !== 'lecturer') {
+    const { id } = req.params;
+
+    if (!id) {
+      return res.status(400).json({ message: 'Lecturer ID is required' });
+    }
+
+    const lecturer = await User.findOne({
+      _id: id,
+      role: 'lecturer',
+      institute: req.user.institute,
+    }).populate('institute', 'name');
+
+    if (!lecturer) {
       return res.status(404).json({ message: 'Lecturer not found' });
     }
+
     res.json(lecturer);
   } catch (error) {
     res.status(500).json({ message: error.message });

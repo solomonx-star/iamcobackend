@@ -8,6 +8,7 @@ import {
   getLecturerClasses,
   getStudentClasses,
   getInstituteClasses,
+  getStudentByClass,
 } from "../controllers/class.controller.js";
 import auth from "../middlewares/auth.js";
 import { adminOnly } from "../middlewares/adminOnly.js";
@@ -19,6 +20,7 @@ router.post("/create-class", auth, adminOnly, createClassRules, validate, create
 
 router.get("/", auth, adminOnly, getClasses);
 router.get("/:id", auth, adminOnly, idParamRule, validate, getClassById);
+router.get("/:classId/students", auth, getStudentByClass);
 
 router.post("/add-student", auth, adminOnly, addStudentToClass);
 
