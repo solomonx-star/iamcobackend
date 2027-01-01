@@ -2,8 +2,9 @@
 
 Node.js, Express 5 and PostgreSQL. PostgreSQL is the only database; uploaded files are stored in it too.
 
-**Working now:** accounts, scoped roles, approvals, audit trail, campuses, programmes, versioned curricula, intakes, admissions, student records, course registration, ID cards, legacy import, classes, subjects, attendance, assignments, results, fees, payroll, themes and uploads.
-**Not yet:** see [docs/NEXT_STEPS.md](docs/NEXT_STEPS.md). The tables are described in [docs/DATA_MODEL.md](docs/DATA_MODEL.md).
+**Working now:** accounts, scoped roles, approvals, audit trail, campuses, programmes, versioned curricula, intakes, admissions, student records, course registration, ID cards, legacy import, classes, subjects, attendance, assignments, results, fees, payroll, student accounts, scholarships, refunds, payment verification, general accounting, themes and uploads.
+**Not yet:** see [docs/NEXT_STEPS.md](docs/NEXT_STEPS.md). The tables are described in [docs/DATA_MODEL.md](docs/DATA_MODEL.md), and finance in [docs/FINANCE.md](docs/FINANCE.md).
+**No real payment provider is connected.** Online payment works only with a simulated one.
 
 ## Run it
 
@@ -18,7 +19,7 @@ npm run dev
 
 Two System Owners are needed because every role grant must be approved by someone other than the person who asked for it.
 
-Run `npm run jobs` every few minutes (cron). It sends queued email and expires offers whose deadline has passed.
+Run `npm run jobs` every few minutes (cron). It follows up online payments and refunds, sends fee reminders and queued email, and expires offers whose deadline has passed.
 
 Tests need an empty PostgreSQL database with "test" in its name. **The tests erase it.**
 
@@ -61,6 +62,7 @@ Everything is under `/api/v1` and takes `Authorization: Bearer <token>` unless m
 | Coursework | `/assignment/` `create-assignment` `me` `subject/:id` `class/:id`; `/submission/` `submit-assignment` `me` `assignment/:id` `:id/grade` `:id/resubmit` |
 | Results | `/admin/result/assign-marks`; `/admin/results/` `class/:id` `subject/:id` `publish-status` `publish` `:id/change-requests`; `/student/my-results` |
 | Fees | `/admin/fees/` `create` `assign` `assign/class` `students` `student/:id` `student/:id/payment` `student/:id/payments` `payment/:id/receipt` `payment/:id/reversal`; `/fees-structure`; `/account`; `/student/` `my-fees` `my-payments` |
+| Finance and payments | `/finance` and `/payments`: see [docs/FINANCE.md](docs/FINANCE.md). `POST /payments/callbacks/:provider` (public, signed) |
 | Payroll | `/salary/` `pay-salary` (prepare) `salary-slips` `summary/:month` `lecturer/:id` `:id` `:id/mark-paid` |
 | Look and files | `/theme`; `GET /theme/active` (public); `/upload/` `profile-photo` `institute-logo` `assignment-file`; `GET /files/:id/:signature` (public, signed link) |
 
@@ -82,6 +84,8 @@ A student is billed once per class or fee structure. Send `termId` to bill the s
 | Publishing results | Principal, Head of Department or Examinations Officer, if someone else entered them |
 | Change to a published result | Principal, Examinations Officer |
 | Payment reversal | Principal, Finance Manager |
+| Payment that is not cash | Finance Manager, if someone else recorded it |
+| Fee schedules, credits, refunds, awards, journals, bills, vouchers, budgets | See [docs/FINANCE.md](docs/FINANCE.md#who-approves) |
 | Paying a salary | Principal, Finance Manager, if someone else prepared it |
 
 Lecturers need no role for their own classes: being assigned to a class or subject is what lets them mark attendance, set work and enter marks for it.

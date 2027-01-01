@@ -5,7 +5,7 @@
 1. **Enquiries.** The brief's Phase 2 test runs "from enquiry to registered student". Applications are ready; lead capture is not built.
 2. **Teaching.** Class groups work now. Course offerings tied to terms and curricula should take over from `subjects` as the College moves to them.
 3. **Exams and results.** Entry, publication and locking work now. Moderation, several assessments per subject, credit-weighted averages, transcripts and report cards are still to build. Results can then complete the prerequisite check, which staff must override with a reason until then.
-4. **Finance.** Billing, receipts and reversals work now. Instalment plans, scholarships, refunds, reconciliation and online payment are still to build. Application fees have their own small table and should become ordinary invoices.
+4. **Finance.** Built; see [FINANCE.md](FINANCE.md). Left: connect a real payment provider once the College chooses one, and make transcripts and registration check `financial_holds`.
 
 ## Before real student data goes in
 
@@ -23,6 +23,7 @@ The template's original paths answer as before, with these differences:
 - **Buttons must follow `permissions`** from `GET /auth/me`. Being an `admin` is no longer enough on its own.
 - **Marks are drafts until published** by someone who did not enter them. There is no unpublish; a published mark changes through an approval.
 - **A salary is paid by someone other than the person who prepared it**, and deleting one cancels it.
+- **Recording a payment that is not cash answers 202** with `status: pending` and no receipt number until someone else verifies it.
 - **Upload fields** are named `file`, as the front end already sends them.
 
 There are no applicant screens yet, and `applicant` is a role the front end does not know.
