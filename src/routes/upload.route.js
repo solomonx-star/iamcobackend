@@ -1,23 +1,14 @@
-import {Router} from "express";
-import { getProfilePhoto, uploadProfilePhoto } from "../controllers/upload.controller.js";
-import authMiddleware from "../middlewares/auth.js";
-import multer from "multer";
+import { Router } from 'express';
+import * as c from '../controllers/upload.controller.js';
+import auth, { requireGlobalPermission as global } from '../middlewares/auth.js';
+import { upload } from '../middlewares/upload.js';
 
-const router = Router()
+const router = Router();
+router.use(auth);
 
-const storage = multer.memoryStorage();
-const upload = multer({ storage });
-
-
-router.post(
-  "/profile-photo",
-  authMiddleware,
-  upload.single("profilePhoto"),
-  uploadProfilePhoto
-);
-
-router.get("/profile-photo", authMiddleware, getProfilePhoto);
-
-
+router.post('/profile-photo', upload.single('file'), c.uploadProfilePhoto);
+router.get('/profile-photo', c.getProfilePhoto);
+router.post('/institute-logo', global('config.manage'), upload.single('file'), c.uploadLogo);
+router.post('/assignment-file', upload.single('file'), c.uploadAssignmentFile);
 
 export default router;

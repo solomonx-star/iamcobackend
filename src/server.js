@@ -1,7 +1,7 @@
 import 'dotenv/config';
 import { createServer } from 'http';
 import app from './app.js';
-import connectDB from './config/db.js';
+import db from './config/db.js';
 import logger from './utils/logger.js';
 
 // Fly.io sets PORT to 8080 by default
@@ -9,7 +9,9 @@ const PORT = process.env.PORT || 8080;
 
 (async () => {
   try {
-    await connectDB(process.env.MONGO_URI || 'mongodb://localhost:27017/myapp');
+    if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is not set');
+    if ((process.env.JWT_SECRET ?? '').length < 32) throw new Error('JWT_SECRET must be at least 32 characters');
+    await db.raw('select 1');
     const server = createServer(app);
 
     server.listen(PORT, '0.0.0.0', () => {
@@ -19,7 +21,8 @@ const PORT = process.env.PORT || 8080;
     // Graceful shutdown
     const shutdown = (signal) => {
       logger.info(`${signal} received, shutting down gracefully`);
-      server.close(() => {
+      server.close(async () => {
+        await db.destroy();
         logger.info('HTTP server closed');
         process.exit(0);
       });
@@ -35,7 +38,7 @@ const PORT = process.env.PORT || 8080;
     process.on('SIGINT', () => shutdown('SIGINT'));
 
   } catch (error) {
-    logger.error('Failed to start server:', error);
+    logger.error(`Failed to start server: ${error.message}`);
     process.exit(1);
   }
 })();

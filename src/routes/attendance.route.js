@@ -1,57 +1,27 @@
-import express from "express";
-import {
-  markAttendance,
-  getMyAttendance,
-  getSubjectAttendance,
-  getMyAttendanceSummary,
-  checkExamEligibility,
-  attendanceAnalytics,
-  attendanceSummary,
-} from "../controllers/attendance.controller.js";
-import auth from "../middlewares/auth.js";
-import {
-  markAttendanceRules,
-  subjectIdParam,
-  validate,
-} from "../validators/attendance.validator.js";
-import {
-  markEmployeeAttendance,
-  getEmployeeAttendance,
-  getEmployeeAttendanceSummary,
-} from "../controllers/employee.attendance.controller.js";
+import { Router } from 'express';
+import * as people from '../controllers/people.controller.js';
+import * as t from '../controllers/teaching.controller.js';
+import auth, { requireGlobalPermission as global } from '../middlewares/auth.js';
+import { ids } from '../validators/common.js';
+import * as v from '../validators/template.validator.js';
 
-const router = express.Router();
+const router = Router();
+router.use(auth);
 
-router.post("/mark-attendance", auth, markAttendance);
-router.get("/get-attendance", auth, getMyAttendance);
-router.get("/get-student-attendance/:studentId", auth, attendanceSummary);
-router.get(
-  "/eligibility/:subjectId",
-  auth,
-  subjectIdParam,
-  validate,
-  checkExamEligibility
-);
-router.get(
-  "/analytics/subject/:subjectId",
-  auth,
-  subjectIdParam,
-  validate,
-  attendanceAnalytics
-);
-router.get("/subject", auth, getSubjectAttendance);
-router.get("/summary/me", auth, getMyAttendanceSummary);
-router.get(
-  "/summary/subject/:subjectId",
-  auth,
-  subjectIdParam,
-  validate,
-  attendanceAnalytics
-);
+router.post('/mark-attendance', v.attendanceRules, t.markAttendance);
+router.patch('/registers/:registerId', ids('registerId'), v.correctionRules, t.correctAttendance);
+router.get('/get-attendance', t.myAttendance);
+router.get('/summary/me', t.myAttendanceSummary);
+router.get('/get-student-attendance/:studentId', ids('studentId'), t.studentAttendance);
+router.get('/subject', v.classQuery, t.registers);
+router.get('/eligibility/:id', ids('id'), t.eligibility); // a class or a subject
+router.get('/analytics/subject/:subjectId', ids('subjectId'), t.attendanceAnalytics);
+router.get('/analytics/class/:classId', ids('classId'), t.attendanceAnalytics);
+router.get('/summary/subject/:subjectId', ids('subjectId'), t.attendanceAnalytics);
+router.get('/report/class', v.reportQuery, t.classReport);
 
-// Employee attendance routes
-router.post("/employee/mark-employee-attendance", auth, markEmployeeAttendance);
-router.get("/employee/get-employee-attendance", auth, getEmployeeAttendance);
-router.get("/employee/summary/:lecturerId", auth, getEmployeeAttendanceSummary);
+router.post('/employee/mark-employee-attendance', global('staff.manage'), v.staffAttendanceRules, people.markStaffAttendance);
+router.get('/employee/get-employee-attendance', v.staffAttendanceQuery, people.staffAttendance);
+router.get('/employee/summary/:lecturerId', ids('lecturerId'), people.staffAttendanceSummary);
 
 export default router;

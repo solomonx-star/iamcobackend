@@ -1,18 +1,16 @@
-import express from "express";
-import {
-  submitAssignment,
-  gradeSubmission,
-  getSubmissionsForAssignment,
-  getMySubmissions,
-} from "../controllers/submission.controller.js";
-import auth from "../middlewares/auth.js";
-import { submitAssignmentRules, gradeSubmissionRules, validate } from "../validators/submission.validator.js";
+import { Router } from 'express';
+import * as t from '../controllers/teaching.controller.js';
+import auth from '../middlewares/auth.js';
+import { ids } from '../validators/common.js';
+import * as v from '../validators/template.validator.js';
 
-const router = express.Router();
+const router = Router();
+router.use(auth);
 
-router.post("/submit-assignment", auth, submitAssignmentRules, validate, submitAssignment);
-router.patch("/:submissionId/grade", auth, gradeSubmissionRules, validate, gradeSubmission);
-router.get("/assignment/:assignmentId", auth, getSubmissionsForAssignment);
-router.get("/me", auth, getMySubmissions);
+router.post('/submit-assignment', v.submissionRules, t.submitAssignment);
+router.get('/me', t.mySubmissions);
+router.get('/assignment/:assignmentId', ids('assignmentId'), t.submissionsFor);
+router.patch('/:submissionId/grade', ids('submissionId'), v.gradeRules, t.gradeSubmission);
+router.patch('/:submissionId/resubmit', ids('submissionId'), v.resubmitRules, t.resubmit);
 
 export default router;
