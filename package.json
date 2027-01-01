@@ -45,8 +45,8 @@
     "multer": "^2.0.2",
     "nodemailer": "^11.4.1",
     "pg": "^8.23.1",
-    "sanitize-html": "^2.19.0",
-    "winston": "^3.17.0"
+    "winston": "^3.17.0",
+    "xss": "^1.0.17"
   },
   "devDependencies": {
     "eslint": "^9.35.0",
