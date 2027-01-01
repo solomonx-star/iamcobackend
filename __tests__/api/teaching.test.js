@@ -98,31 +98,33 @@ describe('assignments', () => {
 describe('results', () => {
   const marks = (user, n) => api(user).post('/admin/result/assign-marks', { studentId, subjectId, classId, marksObtained: n });
 
-  test('marks stay hidden until someone else publishes, then change only by approval', async () => {
+  test('marks stay hidden until checked, approved and published by others, then change only by approval', async () => {
+    const principal = await makeUser({ role: 'principal' });
     expect((await marks(other, 30)).status).toBe(403);
     expect((await marks(lecturer, 51)).status).toBe(400);
     expect(expectOk(await marks(lecturer, 35))).toMatchObject({ grade: 'A', isPublished: false });
-    expect(expectOk(await marks(lecturer, 30))).toMatchObject({ grade: 'B' }); // 30 of 50 is 60%
+    const entered = expectOk(await marks(lecturer, 30));
+    expect(entered).toMatchObject({ grade: 'B', marksObtained: 30, percent: 60 });
     expect((await api(student).get('/student/my-results')).body).toEqual([]);
 
+    expect((await api(exams).patch('/admin/results/publish', { classId })).status).toBe(409); // nobody has checked them yet
+    const book = `/academics/gradebooks/${entered.gradebookId}`;
+    expect((await api(lecturer).post(`${book}/submit`)).status).toBe(200);
+    expect((await marks(lecturer, 50)).status).toBe(409);
+    expect((await api(hod).post(`${book}/moderation`, { accept: true, note: 'Sampled five scripts' })).status).toBe(200);
+    expect((await api(principal).post(`${book}/approval`, { approve: true })).status).toBe(200);
     expect((await api(lecturer).patch('/admin/results/publish', { classId })).status).toBe(403);
-    expectOk(await api(exams).patch('/admin/results/publish', { classId }));
+    expect((await api(exams).patch('/admin/results/publish', { classId })).body).toMatchObject({ count: 1, waiting: [] });
     const [r] = (await api(student).get('/student/my-results')).body;
     expect(r).toMatchObject({ marksObtained: 30, grade: 'B', isPublished: true });
+    expect((await api(hod).get(`/admin/results/publish-status?classId=${classId}`)).body).toMatchObject({ total: 1, published: 1, unpublished: 0 });
 
-    expect((await marks(lecturer, 50)).status).toBe(409);
     await expect(db('results').update({ marks_obtained: 50 })).rejects.toThrow(/approval/);
-    const approval = expectOk(await api(lecturer).post(`/admin/results/${r._id}/change-requests`, { marksObtained: 45, reason: 'Page missed' }));
+    expect((await api(lecturer).post(`/admin/results/${r._id}/change-requests`, { marksObtained: 45, reason: 'Page missed' })).status).toBe(400); // no evidence
+    const approval = expectOk(await api(lecturer).post(`/admin/results/${r._id}/change-requests`, { marksObtained: 45, reason: 'Page missed', evidence: 'Script page 4' }));
     expect((await api(lecturer).post(`/approvals/${approval.id}/decision`, { approve: true })).status).toBe(403);
     expectOk(await api(exams).post(`/approvals/${approval.id}/decision`, { approve: true }));
     expect((await api(student).get('/student/my-results')).body[0]).toMatchObject({ marksObtained: 45, grade: 'A' });
-  });
-
-  test('nobody publishes marks they entered', async () => {
-    const s2 = await addStudent('Second Test', { classId });
-    expectOk(await api(hod).post('/admin/result/assign-marks', { studentId: s2.id, subjectId, marksObtained: 10 }));
-    expect((await api(hod).patch('/admin/results/publish', { classId })).status).toBe(403);
-    expect((await api(hod).get(`/admin/results/publish-status?classId=${classId}`)).body).toEqual({ total: 2, published: 1, unpublished: 1 });
   });
 });
 

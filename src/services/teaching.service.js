@@ -1,12 +1,9 @@
 import db from '../config/db.js';
 import HttpError from '../utils/httpError.js';
-import { out, pick } from '../utils/rows.js';
+import { pick } from '../utils/rows.js';
 import { assertCan, can } from './access.service.js';
-import { registerApproval, requestApproval } from './approval.service.js';
 import { audit } from './audit.service.js';
-import { notifyPerson } from './notification.service.js';
-import { assertLecturer, ownStudent, studentBrief, studentQuery, studentView } from './people.service.js';
-import { getSetting } from './settings.service.js';
+import { assertLecturer, studentBrief, studentQuery, studentView } from './people.service.js';
 
 // ---- Classes ----
 
@@ -155,96 +152,3 @@ export const resolveClass = async (conn, { classId, subjectId }) => {
   if (!s && !classId) throw new HttpError(400, 'classId or subjectId required');
   return { c: await loadClass(conn, s?.class_id ?? classId), s };
 };
-
-// ---- Results ----
-
-const resultQuery = (conn = db) => conn('results as r').join('students as s', 's.id', 'r.student_id').join('persons as p', 'p.id', 's.person_id')
-  .join('subjects as sub', 'sub.id', 'r.subject_id').join('class_groups as c', 'c.id', 'r.class_id').leftJoin('academic_terms as t', 't.id', 'r.term_id')
-  .select('r.*', 's.person_id', 's.student_number', 'sub.name as subject_name', 'sub.code as subject_code', 'sub.total_marks', 'c.name as class_name', 't.name as term_name',
-    conn.raw("p.first_name || ' ' || p.last_name as student_name")).orderBy(['p.last_name', 'p.first_name', 'sub.name']);
-const resultView = (r) => ({
-  _id: r.id, student: { _id: r.student_id, fullName: r.student_name, studentProfile: { registrationNumber: r.student_number } },
-  subject: { _id: r.subject_id, name: r.subject_name, code: r.subject_code, totalMarks: r.total_marks }, class: { _id: r.class_id, name: r.class_name },
-  term: r.term_id ? { _id: r.term_id, name: r.term_name } : null, marksObtained: r.marks_obtained, totalScore: r.marks_obtained, grade: r.grade,
-  isPublished: Boolean(r.published_at), publishedAt: r.published_at, createdAt: r.created_at, updatedAt: r.updated_at,
-});
-const gradeFor = async (trx, marks, total) => {
-  const scale = await getSetting('results.grade_scale', trx);
-  return scale.find(([min]) => (marks / total) * 100 >= min)[1];
-};
-
-export const assignMarks = (actor, b) => db.transaction(async (trx) => {
-  const s = await loadSubject(trx, b.subjectId);
-  if (b.classId && b.classId !== s.class_id) throw new HttpError(404, 'Subject not found in this class');
-  const c = await loadClass(trx, s.class_id);
-  if (s.lecturer_id !== actor.id && !can(actor, 'results.enter', scopeOfClass(c))) throw new HttpError(403, 'You do not teach this subject');
-  if (!(await trx('class_members').where({ class_id: c.id, student_id: b.studentId }).whereNull('left_at').first('id'))) throw new HttpError(404, 'Student not found in this class');
-  if (b.marksObtained > s.total_marks) throw new HttpError(400, 'Marks exceed total marks');
-  const key = { student_id: b.studentId, subject_id: s.id, term_id: b.termId ?? null };
-  const before = await trx('results').where(key).forUpdate().first();
-  if (before?.published_at) throw new HttpError(409, 'This result is published. Request a change instead');
-  const values = { marks_obtained: b.marksObtained, grade: await gradeFor(trx, b.marksObtained, s.total_marks), entered_by: actor.id };
-  const [r] = before ? await trx('results').where({ id: before.id }).update(values).returning('id')
-    : await trx('results').insert({ ...key, class_id: c.id, ...values }).returning('id');
-  await audit(trx, actor, 'result.entered', 'result', r.id, { before: before && { marks: before.marks_obtained }, after: { marks: b.marksObtained } });
-  return resultView(await resultQuery(trx).where('r.id', r.id).first());
-});
-
-export const resultsOf = async (actor, { classId, subjectId, termId }) => {
-  const { c, s } = await resolveClass(db, { classId, subjectId });
-  const allowed = s?.lecturer_id === actor.id || c.lecturer_id === actor.id || ['results.enter', 'results.publish', 'classes.read'].some((p) => can(actor, p, scopeOfClass(c)));
-  if (!allowed) throw new HttpError(403, 'Access denied');
-  const q = resultQuery().where('r.class_id', c.id);
-  if (s) q.where('r.subject_id', s.id);
-  if (termId) q.where('r.term_id', termId);
-  return (await q).map(resultView);
-};
-export const myResults = async (studentId, { classId, termId }) => {
-  const q = resultQuery().where('r.student_id', studentId).whereNotNull('r.published_at');
-  if (classId) q.where('r.class_id', classId);
-  if (termId) q.where('r.term_id', termId);
-  return (await q).map(resultView);
-};
-
-export const publishStatus = async (actor, { classId, termId }) => {
-  const list = await resultsOf(actor, { classId, termId });
-  const published = list.filter((r) => r.isPublished).length;
-  return { total: list.length, published, unpublished: list.length - published };
-};
-
-// Publishing is the second pair of eyes: nobody can publish marks they entered themselves.
-export const publishResults = (actor, { classId, termId }) => db.transaction(async (trx) => {
-  const c = await loadClass(trx, classId);
-  assertCan(actor, 'results.publish', scopeOfClass(c));
-  const waiting = await trx('results').where({ class_id: classId, ...(termId ? { term_id: termId } : {}) }).whereNull('published_at').forUpdate();
-  if (!waiting.length) throw new HttpError(409, 'There are no unpublished results for this class');
-  if (waiting.some((r) => r.entered_by === actor.id)) throw new HttpError(403, 'Someone else must publish results you entered');
-  await trx('results').whereIn('id', waiting.map((r) => r.id)).update({ published_by: actor.id, published_at: trx.fn.now() });
-  await audit(trx, actor, 'results.published', 'class', classId, { after: { termId, count: waiting.length } });
-  const people = await trx('students').whereIn('id', [...new Set(waiting.map((r) => r.student_id))]).pluck('person_id');
-  for (const id of people) await notifyPerson(trx, id, 'results_published', `${c.name}: results published`, 'New results have been published. Sign in to see them.');
-  return waiting.length;
-});
-
-export const requestResultChange = (actor, id, { marksObtained, reason }) => db.transaction(async (trx) => {
-  const r = await resultQuery(trx).where('r.id', id).first();
-  if (!r) throw new HttpError(404, 'Result not found');
-  const scope = scopeOfClass(await loadClass(trx, r.class_id));
-  const s = await loadSubject(trx, r.subject_id);
-  if (s.lecturer_id !== actor.id && !can(actor, 'results.enter', scope)) throw new HttpError(403, 'You do not teach this subject');
-  if (!r.published_at) throw new HttpError(409, 'This result is not published, so it can be edited directly');
-  if (marksObtained > r.total_marks) throw new HttpError(400, 'Marks exceed total marks');
-  return requestApproval(trx, actor, { kind: 'result.change', entityType: 'result', entityId: id, payload: { marksObtained }, reason, scope });
-});
-registerApproval('result.change', {
-  permission: 'approve.result_change',
-  apply: async (trx, r, actor) => {
-    const before = await resultQuery(trx).where('r.id', r.entity_id).first();
-    const marks = r.payload.marksObtained;
-    const grade = await gradeFor(trx, marks, before.total_marks);
-    await trx('results').where({ id: r.entity_id }).update({ marks_obtained: marks, grade, change_approval_id: r.id });
-    await audit(trx, actor, 'result.changed', 'result', r.entity_id, { before: { marks: before.marks_obtained, grade: before.grade }, after: { marks, grade, reason: r.reason } });
-  },
-});
-
-export { ownStudent };

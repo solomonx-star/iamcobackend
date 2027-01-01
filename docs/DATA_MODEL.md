@@ -92,6 +92,34 @@ erDiagram
   enrolments ||--o{ requirement_records : ""
 ```
 
+Exams and academic records (migrations 300 to 302). `results` holds every final mark, and everything below reads it:
+
+```mermaid
+erDiagram
+  grading_policies ||--o{ gradebooks : "graded under"
+  subjects ||--o{ gradebooks : "one per term, plus resits"
+  gradebooks ||--|{ gradebook_components : "assessment plan"
+  gradebook_components ||--o{ component_sources : "coursework read from"
+  gradebook_components ||--o{ component_marks : ""
+  gradebooks ||--o{ gradebook_candidates : "resit list"
+  gradebooks ||--o{ gradebook_events : history
+  gradebooks ||--o{ results : totals
+  exam_periods ||--o{ exams : ""
+  gradebooks ||--o{ exams : ""
+  exams ||--o{ exam_sittings : ""
+  room_bookings ||--o{ exam_sittings : ""
+  exam_sittings ||--o{ exam_invigilators : ""
+  exams ||--o{ exam_candidates : ""
+  exams ||--o{ exam_incidents : ""
+  exam_boards ||--o{ board_decisions : ""
+  enrolments ||--o{ board_decisions : ""
+  students ||--o{ academic_cases : ""
+  exam_incidents |o--o| academic_cases : "may become"
+  academic_cases ||--o{ academic_case_events : ""
+  enrolments ||--o{ academic_documents : ""
+  academic_documents ||--o{ document_verifications : ""
+```
+
 ## Rules the database itself enforces
 
 | Rule from the brief | How |
@@ -103,7 +131,11 @@ erDiagram
 | Permanent audit trail | `audit_events` and the application history refuse updates and deletes |
 | No double use of a payment reference | Unique index on method and reference |
 | One live application per intake, one live enrolment per programme | Partial unique indexes |
-| Published marks are locked | A trigger refuses a change to a published result unless it carries an approval; the publisher cannot be the person who entered it |
+| Submitted marks are locked | Triggers refuse a change to a component mark or plan after submission, and to a published result, unless it carries a new approval |
+| Marks need several people | The moderator and the approver cannot be the submitter; the publisher cannot be the person who entered the mark |
+| A grading policy in use never changes | A trigger refuses edits once it leaves draft. Results point at the policy they were graded under |
+| Board decisions and closed cases are final | Triggers refuse changes; the person confirming or deciding cannot be the one who prepared or opened it |
+| Official documents cannot be altered | The content is frozen at issue. The only change allowed is revocation |
 | Posted payments cannot be deleted | Invoices and fee payments are append-only. A reversal is a second, negative row tied to its approval |
 | Salaries need two people | The payer cannot be the preparer; a paid or cancelled salary cannot change |
 | No double booking | Exclusion constraints stop one room, or one lecturer, being used twice at the same time, across classes, exams and events |

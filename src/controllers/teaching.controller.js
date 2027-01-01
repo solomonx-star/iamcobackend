@@ -2,8 +2,6 @@ import { ownStudent } from '../services/people.service.js';
 import * as work from '../services/assignment.service.js';
 import * as attendance from '../services/attendance.service.js';
 import * as t from '../services/teaching.service.js';
-import { out } from '../utils/rows.js';
-import { deliver } from './auth.controller.js';
 
 // The template answered lists as plain arrays, and the front end still reads them that way.
 const list = (fn) => async (req, res) => res.json(await fn(req));
@@ -81,19 +79,3 @@ export const resubmit = submission((r) => work.resubmit(r.user, r.params.submiss
 export const gradeSubmission = submission((r) => work.gradeSubmission(r.user, r.params.submissionId, r.body), 200, 'Submission graded');
 export const submissionsFor = list((r) => work.submissionsFor(r.user, r.params.assignmentId));
 export const mySubmissions = mine((id) => work.mySubmissions(id));
-
-// Results
-export const assignMarks = async (req, res) => {
-  const data = await t.assignMarks(req.user, req.body);
-  res.json({ statusCode: 200, message: 'Marks saved. They are visible to the student once published', data, result: data });
-};
-export const results = list((r) => t.resultsOf(r.user, { ...r.params, termId: r.query.termId }));
-export const myResults = mine((id, r) => t.myResults(id, r.query));
-export const publishStatus = list((r) => t.publishStatus(r.user, r.query));
-export const publishResults = async (req, res) => {
-  const count = await t.publishResults(req.user, req.body);
-  res.json({ message: `${count} results published`, count });
-  deliver();
-};
-export const requestResultChange = async (req, res) =>
-  res.status(202).json({ message: 'Sent for approval', data: out(await t.requestResultChange(req.user, req.params.id, req.body)) });
