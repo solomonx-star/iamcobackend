@@ -92,7 +92,7 @@ Categories: `computer`, `projector`, `lab_equipment`, `camera`, `software_licenc
 | `POST /maintenance/work-orders`, `PATCH .../:id` | manage | `requestId` or `campusId` and `title`, `instructions?`, `assignedTo?` or `supplierId?`, `purchaseOrderId?`, `dueOn?`, `roomId?`, `assetId?` |
 | `GET /maintenance/work-orders/me`, `/:id` | assignee | |
 | `GET /maintenance/work-orders` | read | `status`, `campusId`, `supplierId`, `assetId`, `overdue=true` |
-| `POST .../:id/start`, `/evidence` (form: `file`, `note?`), `/complete` | assignee, manage | `completionNote`, `noEvidenceReason?` |
+| `POST .../:id/start`, `/evidence` (form: `file`, `note?`), `/complete`; `GET .../:id/evidence/:evidenceId` | assignee, manage | `completionNote`, `noEvidenceReason?` |
 | `POST .../:id/verify` | reporter or manage, never whoever completed it | `accept`, `note?`, `assetCondition?` |
 | `POST .../:id/cancel`, `/costs` | manage | `reason`; `kind` (`labour`, `materials`, `supplier`, `other`), `description`, `amount`, `payableId?` (the supplier's bill) |
 | `GET, POST /maintenance/schedules`, `PATCH .../:id` | read; manage | `campusId`, `title`, `every`, `unit` (`day`, `week`, `month`), `nextDueOn`, `leadDays?`, `assignedTo?` or `supplierId?`, `isActive?`. A work order opens by itself before each date |
