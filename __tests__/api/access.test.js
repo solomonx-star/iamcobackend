@@ -50,7 +50,7 @@ describe('accounts', () => {
 
   it('keeps the front end super admin login and access request routes working', async () => {
     const owner = await makeUser({ role: 'super_admin', portalRole: 'super_admin' });
-    expect((await api().post('/super-admin/super-admin/login', { email: owner.email, password: PASSWORD })).body.token).toBeTruthy();
+    expect((await api().post('/super-admin/super-admin/login', { email: owner.email, password: PASSWORD })).body.mfaRequired).toBe(true);
     const staff = await makeUser();
     expect((await api().post('/super-admin/super-admin/login', { email: staff.email, password: PASSWORD })).status).toBe(401);
     expect((await api().post('/admin/admin-request', { fullName: 'New Admin', email: 'new@example.test', password: PASSWORD })).status).toBe(201);

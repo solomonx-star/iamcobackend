@@ -60,6 +60,30 @@ erDiagram
   users ||--o{ staff_attendance : ""
 ```
 
+Website, enquiries, messages and support:
+
+```mermaid
+erDiagram
+  users ||--o| user_mfa : "second step"
+  user_mfa ||--o{ mfa_recovery_codes : ""
+  message_categories ||--o{ notifications : ""
+  broadcasts |o--o{ notifications : ""
+  users ||--o{ notification_preferences : ""
+  persons |o--o{ consent_records : ""
+  web_content ||--|{ web_content_versions : ""
+  programmes |o--o| web_content : describes
+  media_assets |o--o{ web_content_versions : cover
+  campaigns |o--o{ leads : ""
+  leads ||--o{ lead_activities : ""
+  leads |o--o| applications : "stage follows"
+  support_categories ||--o{ support_tickets : ""
+  support_tickets ||--|{ ticket_messages : ""
+  support_tickets ||--o{ ticket_access : ""
+  leads |o--o{ privacy_requests : ""
+```
+
+`web_live` is a view of what the public sees now, so scheduled pages appear without a job.
+
 ## Rules the database itself enforces
 
 | Rule from the brief | How |

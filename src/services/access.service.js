@@ -3,8 +3,11 @@ import HttpError from '../utils/httpError.js';
 
 const SCOPES = [['campus_id', 'campusId'], ['department_id', 'departmentId'], ['programme_id', 'programmeId'], ['cohort_id', 'cohortId']];
 
-export const loadGrants = (userId, conn = db) =>
+// `mfa: false` leaves out roles that need two-step sign-in, for a session that has not passed it.
+export const loadGrants = (userId, conn = db, { mfa = true } = {}) =>
   conn('user_roles as ur')
+    .join('roles as r', 'r.code', 'ur.role_code')
+    .where((q) => { if (!mfa) q.where('r.mfa_required', false); })
     .join('role_permissions as rp', 'rp.role_code', 'ur.role_code')
     .where('ur.user_id', userId)
     .whereNull('ur.revoked_at')
