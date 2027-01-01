@@ -15,3 +15,5 @@ export const done = (fn) => h(async (req) => { await fn(req); return { done: tru
 export const file = (fn) => async (req, res) => sendFile(db, res, await fn(req));
 export const sendBuffer = (res, name, type, buffer) => res.set({ 'Content-Type': type, 'Content-Disposition': `attachment; filename="${name}"`, 'Cache-Control': 'private, no-store' }).send(buffer);
 export const pdf = (name, fn) => async (req, res) => sendBuffer(res, `${name}.pdf`, 'application/pdf', await fn(req));
+// Multipart forms send true and false as words.
+export const words = (...keys) => (req, res, next) => { for (const k of keys) if (['true', 'false'].includes(req.body?.[k])) req.body[k] = req.body[k] === 'true'; next(); };

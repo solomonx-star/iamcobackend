@@ -4,7 +4,7 @@ import { rateLimit } from 'express-rate-limit';
 import { body, query } from 'express-validator';
 import auth, { requireGlobalPermission as global, requirePermission as need } from '../middlewares/auth.js';
 import { upload } from '../middlewares/upload.js';
-import { done, file, h, made, pdf } from '../utils/reply.js';
+import { done, file, h, made, pdf, words } from '../utils/reply.js';
 import { bool, check, date, dateTime, ids, list, oneOf, optDate, optDateTime, optList, optText, optUuid, text, uuid } from '../validators/common.js';
 import * as alumni from './alumni.js';
 import * as emp from './employers.js';
@@ -22,8 +22,6 @@ const notFuture = (f) => date(f).bail().custom((v) => v <= new Date().toISOStrin
 const filters = check(...['employerId', 'programmeId', 'campusId', 'cohortId', 'enrolmentId'].map((f) => query(f).optional().isUUID().withMessage(`Invalid ${f}`)), query('year').optional().isInt({ min: 1900, max: 2200 }).withMessage('Invalid year'),
   ...['status', 'kind', 'search', 'isPartner', 'mentors'].map((f) => query(f).optional().isString().isLength({ max: 100 }).withMessage(`${f} must be text`)));
 const reason = check(text('reason'));
-// Multipart forms send true and false as words.
-const words = (...keys) => (req, res, next) => { for (const k of keys) if (['true', 'false'].includes(req.body?.[k])) req.body[k] = req.body[k] === 'true'; next(); };
 
 const AUDIENCE = ['students', 'alumni', 'all'];
 const JOB_KINDS = ['internship', 'industrial_attachment', 'job', 'graduate_programme', 'volunteering'];

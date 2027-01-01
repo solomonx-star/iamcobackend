@@ -4,6 +4,7 @@ import db from '../src/config/db.js';
 import { sendFeeReminders } from '../src/finance/adjustments.js';
 import { checkWaitingPayments } from '../src/finance/payments.js';
 import { checkWaitingRefunds } from '../src/finance/refunds.js';
+import { sendQualityReminders } from '../src/quality/common.js';
 import { expireAllOffers } from '../src/services/application.service.js';
 import { remindFollowUps } from '../src/services/lead.service.js';
 import { dropStaleUploads } from '../src/services/learningFile.service.js';
@@ -17,7 +18,7 @@ import { remindOverdue } from '../src/services/support.service.js';
 const jobs = {
   'online payments checked': checkWaitingPayments, 'refunds checked': checkWaitingRefunds, 'fee reminders': sendFeeReminders,
   'quiz attempts closed': closeOverdueAttempts, 'work reminders': sendWorkReminders, 'unfinished uploads dropped': dropStaleUploads,
-  'offers expired': expireAllOffers, 'follow-up reminders': remindFollowUps, 'overdue requests': remindOverdue, 'records past retention': applyRetention,
+  'offers expired': expireAllOffers, 'follow-up reminders': remindFollowUps, 'overdue requests': remindOverdue, 'records past retention': applyRetention, 'quality reminders': sendQualityReminders,
   'group messages released': releaseBroadcasts, 'messages processed': () => sendQueued(500),
 };
 // One failing job must not stop the rest.
