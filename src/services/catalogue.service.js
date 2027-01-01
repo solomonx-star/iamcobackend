@@ -21,7 +21,7 @@ const update = async (trx, actor, table, type, before, patch) => {
 
 // Plain records that only need an audit entry. `scope` maps a row to the access it requires.
 const SIMPLE = {
-  campus: { table: 'campuses', keys: ['code', 'name', 'address', 'phone', 'email', 'status'], permission: 'config.manage', scope: () => ({}) },
+  campus: { table: 'campuses', keys: ['code', 'name', 'address', 'phone', 'email', 'whatsapp', 'mapUrl', 'status'], permission: 'config.manage', scope: () => ({}) },
   department: { table: 'departments', keys: ['code', 'name', 'status'], permission: 'config.manage', scope: () => ({}) },
   programme: {
     table: 'programmes', permission: 'catalogue.manage',

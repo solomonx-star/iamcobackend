@@ -2,23 +2,23 @@
 
 Node.js, Express 5 and PostgreSQL. PostgreSQL is the only database; uploaded files are stored in it too.
 
-**Working now:** accounts, scoped roles, approvals, audit trail, campuses, programmes, versioned curricula, intakes, admissions, student records, course registration, ID cards, legacy import, classes, subjects, timetables, rooms, attendance, course pages, assignments, quizzes, class discussion, lecturer workload, gradebooks and results, exam timetables, boards of examiners, appeals, transcripts and certificates, fees, payroll, themes and uploads.
+**Working now:** accounts, scoped roles, approvals, audit trail, campuses, programmes, versioned curricula, intakes, admissions, student records, course registration, ID cards, legacy import, classes, subjects, timetables, rooms, attendance, course pages, assignments, quizzes, class discussion, lecturer workload, gradebooks and results, exam timetables, boards of examiners, appeals, transcripts and certificates, fees, payroll, themes, uploads, two-step sign-in, website content, enquiries, messages, helpdesk and personal data requests.
 **Not yet:** see [docs/NEXT_STEPS.md](docs/NEXT_STEPS.md). The tables are described in [docs/DATA_MODEL.md](docs/DATA_MODEL.md). Timetable, teaching and learning routes are in [docs/TEACHING_API.md](docs/TEACHING_API.md).
 
 ## Run it
 
 ```bash
 npm install
-cp .env.example .env            # set DATABASE_URL, JWT_SECRET and PUBLIC_API_URL
+cp .env.example .env            # set DATABASE_URL, JWT_SECRET, DATA_ENCRYPTION_KEY, PUBLIC_API_URL and WEBSITE_URL
 npm run migrate
 ADMIN_PASSWORD='...' npm run seed:superadmin -- "First Last" first@example.com
 ADMIN_PASSWORD='...' npm run seed:superadmin -- "Second Person" second@example.com
 npm run dev
 ```
 
-Two System Owners are needed because every role grant must be approved by someone other than the person who asked for it.
+Two System Owners are needed because every role grant must be approved by someone other than the person who asked for it. Each must set up two-step sign-in at first sign-in; until then their rights are withheld.
 
-Run `npm run jobs` every few minutes (cron). It sends queued email, expires offers whose deadline has passed, hands in quizzes whose time is up and reminds students about work.
+Run `npm run jobs` every few minutes (cron). It sends queued email and group messages, expires offers, hands in quizzes whose time is up, sends reminders and applies retention periods.
 
 Tests need an empty PostgreSQL database with "test" in its name. **The tests erase it.**
 
@@ -66,6 +66,8 @@ Everything is under `/api/v1` and takes `Authorization: Bearer <token>` unless m
 | Payroll | `/salary/` `pay-salary` (prepare) `salary-slips` `summary/:month` `lecturer/:id` `:id` `:id/mark-paid` |
 | Look and files | `/theme`; `GET /theme/active` (public); `/upload/` `profile-photo` `institute-logo` `assignment-file`; `GET /files/:id/:signature` (public, signed link) |
 
+Sign-in with a second step, messages, the public website, enquiries, the helpdesk and privacy have their own guide: [docs/API_WEBSITE_AND_SERVICES.md](docs/API_WEBSITE_AND_SERVICES.md). Security, backups and incidents: [docs/SECURITY.md](docs/SECURITY.md).
+
 A student is billed once per class or fee structure. Send `termId` to bill the same one again in another term.
 
 ## Roles
@@ -92,6 +94,10 @@ A student is billed once per class or fee structure. Send `termId` to bill the s
 | Appeal, misconduct or special consideration | Principal, if someone else opened and investigated it |
 | Certificate | Principal |
 | Payment reversal | Principal, Finance Manager |
+| Group message or message template | Principal, Admissions Manager, System Owner |
+| Accreditation wording | Principal |
+| Erasing personal data | Principal |
+| Removing two-step sign-in from an account | System Owner, Principal |
 | Paying a salary | Principal, Finance Manager, if someone else prepared it |
 
 Lecturers need no role for their own classes: being assigned to a class or subject, as lead, co-lecturer or assistant, is what lets them mark attendance, set work and grade it.

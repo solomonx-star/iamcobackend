@@ -2,9 +2,11 @@ import bcrypt from 'bcryptjs';
 import request from 'supertest';
 import app from '../../src/app.js';
 import db from '../../src/config/db.js';
+import { encrypt, totp } from '../../src/utils/crypto.js';
 
 export { db };
 export const PASSWORD = 'correct horse battery';
+export const MFA_SECRET = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
 const hash = bcrypt.hashSync(PASSWORD, 4);
 
 export const resetDb = async () => {
@@ -23,7 +25,12 @@ export const api = (user) => Object.fromEntries(['get', 'post', 'put', 'patch', 
 export const login = async (email, password = PASSWORD) => {
   const res = await api().post('/auth/login', { email, password });
   if (res.status !== 200) throw new Error(`login ${email}: ${res.status} ${res.body.message}`);
-  return { token: res.body.token, id: res.body.user.id, email, personId: res.body.user.personId };
+  let { body } = res;
+  if (body.mfaRequired) {
+    await db('user_mfa').update({ last_step: 0 }).whereIn('user_id', db('users').where({ email }).select('id')); // the same code again is fine in a test
+    ({ body } = await api().post('/auth/mfa/verify', { mfaToken: body.mfaToken, code: totp(MFA_SECRET) }));
+  }
+  return { token: body.token, id: body.user.id, email, personId: body.user.personId };
 };
 
 let n = 0;
@@ -33,6 +40,7 @@ export const makeUser = async ({ role, scope = {}, portalRole = 'admin', firstNa
   const [p] = await db('persons').insert({ first_name: firstName, last_name: lastName ?? `Person${n}`, email }).returning('id');
   const [u] = await db('users').insert({ person_id: p.id, email, password_hash: hash, portal_role: portalRole, email_verified_at: new Date() }).returning('id');
   if (role) await db('user_roles').insert({ user_id: u.id, role_code: role, ...scope });
+  if (!['applicant', 'student', 'parent'].includes(portalRole)) await db('user_mfa').insert({ user_id: u.id, secret_encrypted: encrypt(MFA_SECRET), enabled_at: new Date() });
   return login(email);
 };
 
