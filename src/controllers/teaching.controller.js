@@ -1,4 +1,6 @@
 import { ownStudent } from '../services/people.service.js';
+import * as work from '../services/assignment.service.js';
+import * as attendance from '../services/attendance.service.js';
 import * as t from '../services/teaching.service.js';
 import { out } from '../utils/rows.js';
 import { deliver } from './auth.controller.js';
@@ -47,38 +49,38 @@ export const assignSubjectLecturer = async (req, res) => {
 };
 
 // Attendance
-export const markAttendance = async (req, res) => res.status(201).json({ message: 'Attendance recorded successfully', data: await t.markAttendance(req.user, req.body) });
+export const markAttendance = async (req, res) => res.status(201).json({ message: 'Attendance recorded successfully', data: await attendance.markAttendance(req.user, req.body) });
 export const correctAttendance = async (req, res) => {
-  await t.correctAttendance(req.user, req.params.registerId, req.body);
+  await attendance.correctAttendance(req.user, req.params.registerId, req.body);
   res.json({ message: 'Attendance corrected' });
 };
-export const registers = list((r) => t.registers(r.user, r.query));
-export const myAttendance = mine((id) => t.myAttendance(id));
-export const myAttendanceSummary = mine((id) => t.myAttendanceSummary(id));
-export const studentAttendance = list((r) => t.studentAttendance(r.user, r.params.studentId));
-export const eligibility = mine((id, r) => t.eligibility(id, r.params.id));
-export const attendanceAnalytics = list((r) => t.attendanceAnalytics(r.user, r.params));
-export const classReport = list((r) => t.classReport(r.user, r.query));
+export const registers = list((r) => attendance.registers(r.user, r.query));
+export const myAttendance = mine((id) => attendance.myAttendance(id));
+export const myAttendanceSummary = mine((id) => attendance.myAttendanceSummary(id));
+export const studentAttendance = list((r) => attendance.studentAttendance(r.user, r.params.studentId));
+export const eligibility = mine((id, r) => attendance.eligibility(id, r.params.id));
+export const attendanceAnalytics = list((r) => attendance.attendanceAnalytics(r.user, r.params));
+export const classReport = list((r) => attendance.classReport(r.user, r.query));
 
 // Assignments and submissions
 export const createAssignment = async (req, res) => {
-  const data = await t.createAssignment(req.user, req.body);
+  const data = await work.createAssignment(req.user, req.body);
   res.status(201).json({ message: 'Assignment created successfully', data, assignment: data });
 };
-export const allAssignments = list((r) => t.allAssignments(r.user));
-export const myAssignments = list((r) => t.myAssignments(r.user));
-export const subjectAssignments = list((r) => t.assignmentsOfSubject(r.user, r.params.subjectId));
-export const classAssignments = list((r) => t.assignmentsOfClass(r.user, r.params.classId));
-export const getAssignment = async (req, res) => res.json({ data: await t.getAssignment(req.user, req.params.id) });
+export const allAssignments = list((r) => work.allAssignments(r.user));
+export const myAssignments = list((r) => work.myAssignments(r.user));
+export const subjectAssignments = list((r) => work.assignmentsOfSubject(r.user, r.params.subjectId));
+export const classAssignments = list((r) => work.assignmentsOfClass(r.user, r.params.classId));
+export const getAssignment = async (req, res) => res.json({ data: await work.getAssignment(req.user, req.params.id) });
 const submission = (fn, status, message) => async (req, res) => {
   const data = await fn(req);
   res.status(status).json({ message, data, submission: data });
 };
-export const submitAssignment = submission((r) => t.submitAssignment(r.user, r.body), 201, 'Assignment submitted successfully');
-export const resubmit = submission((r) => t.resubmit(r.user, r.params.submissionId, r.body), 200, 'Assignment resubmitted');
-export const gradeSubmission = submission((r) => t.gradeSubmission(r.user, r.params.submissionId, r.body), 200, 'Submission graded');
-export const submissionsFor = list((r) => t.submissionsFor(r.user, r.params.assignmentId));
-export const mySubmissions = mine((id) => t.mySubmissions(id));
+export const submitAssignment = submission((r) => work.submitAssignment(r.user, r.body), 201, 'Assignment submitted successfully');
+export const resubmit = submission((r) => work.resubmit(r.user, r.params.submissionId, r.body), 200, 'Assignment resubmitted');
+export const gradeSubmission = submission((r) => work.gradeSubmission(r.user, r.params.submissionId, r.body), 200, 'Submission graded');
+export const submissionsFor = list((r) => work.submissionsFor(r.user, r.params.assignmentId));
+export const mySubmissions = mine((id) => work.mySubmissions(id));
 
 // Results
 export const assignMarks = async (req, res) => {

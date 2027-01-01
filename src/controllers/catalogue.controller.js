@@ -29,6 +29,13 @@ export const updateCurriculum = async (req, res) => res.json({ data: curriculum(
 export const submitCurriculum = async (req, res) =>
   res.status(202).json({ message: 'Sent for approval', data: out(await s.submitCurriculum(req.user, req.params.id, req.body.reason)) });
 
+export const retireCurriculum = async (req, res) => {
+  await s.retireCurriculum(req.user, req.params.id, req.body.reason);
+  res.json({ message: 'Curriculum retired' });
+};
+export const requestActivation = async (req, res) =>
+  res.status(202).json({ message: 'Sent for approval', data: out(await s.requestActivation(req.user, req.params.id, req.body.reason)) });
+
 export const listTerms = async (req, res) => {
   const rows = await db('academic_terms as t').join('academic_years as y', 'y.id', 't.academic_year_id').orderBy('t.starts_on')
     .select('t.*', 'y.name as academic_year', 't.starts_on as start_date', 't.ends_on as end_date', db.raw('current_date BETWEEN t.starts_on AND t.ends_on AS is_current'));

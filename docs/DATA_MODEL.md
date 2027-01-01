@@ -60,6 +60,38 @@ erDiagram
   users ||--o{ staff_attendance : ""
 ```
 
+Timetable and learning hang off the subject. When `subjects.offering_id` is set, the `subject_learners` view takes the class list from course registrations; otherwise from class members. `coursework_marks` is the read-only view the gradebook uses.
+
+```mermaid
+erDiagram
+  course_offerings |o--o| subjects : "taught as"
+  subjects ||--o{ teaching_allocations : ""
+  subjects ||--o{ class_sessions : ""
+  rooms ||--o{ room_bookings : ""
+  class_sessions |o--o{ room_bookings : books
+  class_sessions ||--o| attendance_registers : ""
+  subjects ||--o{ lesson_plans : ""
+  class_sessions }o--o{ lesson_plans : session_lessons
+  subjects ||--o{ learner_alerts : ""
+  subjects ||--o{ course_modules : ""
+  course_modules ||--o{ materials : ""
+  materials ||--o{ material_progress : ""
+  submissions ||--|{ submission_versions : ""
+  submissions ||--o{ peer_reviews : ""
+  subjects ||--o{ work_groups : ""
+  subjects ||--o{ question_banks : ""
+  question_banks ||--o{ bank_questions : ""
+  subjects ||--o{ quizzes : ""
+  quizzes }o--o{ bank_questions : quiz_questions
+  quizzes ||--o{ quiz_attempts : ""
+  quiz_attempts ||--o{ quiz_answers : ""
+  subjects ||--o{ class_topics : ""
+  class_topics ||--o{ class_posts : ""
+  subjects ||--o{ teaching_evaluations : ""
+  curriculum_versions ||--o{ curriculum_requirements : ""
+  enrolments ||--o{ requirement_records : ""
+```
+
 ## Rules the database itself enforces
 
 | Rule from the brief | How |
@@ -74,6 +106,9 @@ erDiagram
 | Published marks are locked | A trigger refuses a change to a published result unless it carries an approval; the publisher cannot be the person who entered it |
 | Posted payments cannot be deleted | Invoices and fee payments are append-only. A reversal is a second, negative row tied to its approval |
 | Salaries need two people | The payer cannot be the preparer; a paid or cancelled salary cannot change |
+| No double booking | Exclusion constraints stop one room, or one lecturer, being used twice at the same time, across classes, exams and events |
+| Practical requirements do not change under existing students | They are part of the curriculum version and frozen with it |
+| Teaching evaluations are anonymous | Who answered and what was answered are separate tables with no link |
 | SLE as primary currency | Default on every money column; amounts are `numeric`, never floating point |
 
 ## Choices worth knowing

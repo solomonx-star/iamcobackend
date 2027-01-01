@@ -44,6 +44,7 @@ export const createSimple = (actor, type, body) => db.transaction((trx) => {
   const t = SIMPLE[type];
   const row = pick(body, t.keys);
   if (t.scope) assertCan(actor, t.permission, t.scope(row));
+  if (type === 'programme' && ![undefined, 'draft'].includes(row.status)) throw new HttpError(400, 'A programme starts as a draft');
   return insert(trx, actor, t.table, type, row);
 });
 
@@ -55,7 +56,26 @@ export const updateSimple = (actor, type, id, body) => db.transaction(async (trx
     assertCan(actor, t.permission, t.scope(before));
     assertCan(actor, t.permission, t.scope({ ...before, ...patch }));
   }
+  // Pausing, retiring and reopening are ordinary changes. Opening a new programme needs a second person.
+  if (type === 'programme' && before.status === 'draft' && patch.status && patch.status !== 'draft') {
+    throw new HttpError(409, 'A new programme opens through an approval. Use its activation request');
+  }
   return update(trx, actor, t.table, type, before, patch);
+});
+
+export const requestActivation = (actor, programmeId, reason) => db.transaction(async (trx) => {
+  const scope = await curriculumScope(trx, programmeId);
+  assertCan(actor, 'catalogue.manage', scope);
+  const p = await trx('programmes').where({ id: programmeId }).first();
+  if (p.status !== 'draft') throw new HttpError(409, `This programme is already ${p.status}`);
+  return requestApproval(trx, actor, { kind: 'programme.activate', entityType: 'programme', entityId: programmeId, reason, scope });
+});
+registerApproval('programme.activate', {
+  permission: 'approve.programme',
+  apply: async (trx, r, actor) => {
+    await trx('programmes').where({ id: r.entity_id, status: 'draft' }).update({ status: 'active' });
+    await audit(trx, actor, 'programme.activated', 'programme', r.entity_id, { after: { approvalId: r.id } });
+  },
 });
 
 // ---- Curricula ----
@@ -67,7 +87,7 @@ export const getCurriculum = async (id, conn = db) => {
   return { version, courses };
 };
 
-const curriculumScope = async (trx, programmeId) => {
+export const curriculumScope = async (trx, programmeId) => {
   const p = found(await trx('programmes').where({ id: programmeId }).first(), 'Programme');
   return { departmentId: p.department_id, programmeId: p.id };
 };
@@ -121,6 +141,16 @@ export const submitCurriculum = (actor, id, reason) => db.transaction(async (trx
   if (!(await trx('curriculum_courses').where({ curriculum_version_id: id }).first())) throw new HttpError(409, 'Add courses before submitting');
   await trx('curriculum_versions').where({ id }).update({ status: 'submitted' });
   return requestApproval(trx, actor, { kind: 'curriculum.approve', entityType: 'curriculum', entityId: id, reason, scope });
+});
+
+// Students already on it carry on. It can no longer be chosen for a new intake.
+export const retireCurriculum = (actor, id, reason) => db.transaction(async (trx) => {
+  const v = found(await trx('curriculum_versions').where({ id }).forUpdate().first(), 'Curriculum');
+  assertCan(actor, 'catalogue.manage', await curriculumScope(trx, v.programme_id));
+  if (v.status !== 'approved') throw new HttpError(409, 'Only an approved curriculum can be retired');
+  if (await trx('intakes').where({ curriculum_version_id: id }).whereNot('status', 'closed').first('id')) throw new HttpError(409, 'An intake that has not closed still uses this curriculum');
+  await trx('curriculum_versions').where({ id }).update({ status: 'retired' });
+  await audit(trx, actor, 'curriculum.retired', 'curriculum', id, { before: { status: v.status }, after: { status: 'retired', reason } });
 });
 
 registerApproval('curriculum.approve', {
@@ -209,19 +239,21 @@ export const saveForm = (actor, body) => db.transaction(async (trx) => {
 
 // ---- Course offerings ----
 
-export const createOffering = (actor, body) => db.transaction(async (trx) => {
-  const row = pick(body, ['courseId', 'termId', 'campusId', 'cohortId', 'section', 'deliveryMode', 'capacity']);
-  const cohort = row.cohort_id && found(await trx('cohorts as c').join('intakes as i', 'i.id', 'c.intake_id').where('c.id', row.cohort_id)
-    .first('i.programme_id', 'i.campus_id'), 'Cohort');
-  const scope = cohort ? { ...(await intakeScope(trx, cohort)), cohortId: row.cohort_id } : {};
+export const assertOfferingManager = async (trx, actor, row) => {
+  if (row.cohort_id) {
+    const cohort = found(await trx('cohorts as c').join('intakes as i', 'i.id', 'c.intake_id').where('c.id', row.cohort_id).first('i.programme_id', 'i.campus_id'), 'Cohort');
+    return assertCan(actor, 'offerings.manage', { ...(await intakeScope(trx, cohort)), cohortId: row.cohort_id, campusId: row.campus_id });
+  }
+  if (can(actor, 'offerings.manage', { campusId: row.campus_id })) return undefined;
   // Without a cohort, a department or programme scoped manager still has to name a programme that teaches the course.
-  if (!cohort && !can(actor, 'offerings.manage', { campusId: row.campus_id })) {
-    const programmes = await trx('curriculum_courses as cc').join('curriculum_versions as v', 'v.id', 'cc.curriculum_version_id')
-      .join('programmes as p', 'p.id', 'v.programme_id').where('cc.course_id', row.course_id).distinct('p.id', 'p.department_id');
-    if (!programmes.some((p) => can(actor, 'offerings.manage', { campusId: row.campus_id, departmentId: p.department_id, programmeId: p.id }))) {
-      throw new HttpError(403, 'Access denied');
-    }
-  } else if (cohort) assertCan(actor, 'offerings.manage', { ...scope, campusId: row.campus_id });
+  const programmes = await trx('curriculum_courses as cc').join('curriculum_versions as v', 'v.id', 'cc.curriculum_version_id')
+    .join('programmes as p', 'p.id', 'v.programme_id').where('cc.course_id', row.course_id).distinct('p.id', 'p.department_id');
+  if (!programmes.some((p) => can(actor, 'offerings.manage', { campusId: row.campus_id, departmentId: p.department_id, programmeId: p.id }))) throw new HttpError(403, 'Access denied');
+  return undefined;
+};
+export const createOffering = (actor, body) => db.transaction(async (trx) => {
+  const row = pick(body, ['courseId', 'termId', 'campusId', 'cohortId', 'section', 'deliveryMode', 'capacity', 'studyPattern']);
+  await assertOfferingManager(trx, actor, row);
   const offering = await insert(trx, actor, 'course_offerings', 'course_offering', row);
   for (const m of body.meetings ?? []) {
     await trx('offering_meetings').insert({ offering_id: offering.id, weekday: m.weekday, starts_at: m.startsAt, ends_at: m.endsAt });

@@ -23,7 +23,10 @@ describe('setting up an intake', () => {
     }));
     const open = () => api(registrar).patch(`/intakes/${intake.id}`, { status: 'open' });
     expect((await open()).body.message).toMatch(/programme must be active/);
-    expectOk(await api(registrar).patch(`/programmes/${programme.id}`, { status: 'active' }));
+    expect((await api(registrar).patch(`/programmes/${programme.id}`, { status: 'active' })).status).toBe(409);
+    const opening = expectOk(await api(registrar).post(`/programmes/${programme.id}/activation-requests`, { reason: 'Ready to run' }));
+    expect((await api(registrar).post(`/approvals/${opening.id}/decision`, { approve: true })).status).toBe(403);
+    expectOk(await api(principal).post(`/approvals/${opening.id}/decision`, { approve: true }));
     expect((await open()).body.message).toMatch(/curriculum must be approved/);
     const req = expectOk(await api(registrar).post(`/curricula/${cur.id}/submit`, { reason: 'First version' }));
     expect((await api(registrar).patch(`/curricula/${cur.id}`, { courses: [] })).status).toBe(409);
