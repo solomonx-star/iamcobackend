@@ -61,7 +61,7 @@ Everything is under `/api/v1` and takes `Authorization: Bearer <token>` unless m
 | Coursework | `/assignment/` `create-assignment` `me` `subject/:id` `class/:id`; `/submission/` `submit-assignment` `me` `assignment/:id` `:id/grade` `:id/resubmit` |
 | Timetable, teaching, learning | `/timetable` `/teaching` `/learning`: see [docs/TEACHING_API.md](docs/TEACHING_API.md) |
 | Results | `/admin/result/assign-marks`; `/admin/results/` `class/:id` `subject/:id` `publish-status` `publish` `:id/change-requests`; `/student/my-results` |
-| Exams and records | `/academics/` `policies` `gradebooks` `exam-periods` `exams` `boards` `progress` `cases` `documents` `verify/:token` (public). Every endpoint is described in [docs/ACADEMICS_API.md](docs/ACADEMICS_API.md) |
+| Exams and records | `/academics/` `policies` `gradebooks` `exam-periods` `exams` `exam-banks` `exam-papers` `exam-scripts` `boards` `progress` `cases` `documents` `verify/:token` (public). Every endpoint is described in [docs/ACADEMICS_API.md](docs/ACADEMICS_API.md) |
 | Fees | `/admin/fees/` `create` `assign` `assign/class` `students` `student/:id` `student/:id/payment` `student/:id/payments` `payment/:id/receipt` `payment/:id/reversal`; `/fees-structure`; `/account`; `/student/` `my-fees` `my-payments` |
 | Payroll | `/salary/` `pay-salary` (prepare) `salary-slips` `summary/:month` `lecturer/:id` `:id` `:id/mark-paid` |
 | Look and files | `/theme`; `GET /theme/active` (public); `/upload/` `profile-photo` `institute-logo` `assignment-file`; `GET /files/:id/:signature` (public, signed link) |
@@ -83,6 +83,7 @@ A student is billed once per class or fee structure. Send `termId` to bill the s
 | Application fee payment | Finance Manager, if someone else recorded it |
 | Admission decision | Principal or Admissions Manager, if someone else reviewed it |
 | Grading policy | Principal |
+| Exam paper | Head of Department, Principal or Examinations Officer, if they never set questions for it |
 | Moderating marks | Head of Department or Examinations Officer, if someone else entered them |
 | Approving marks | Principal or Examinations Officer, if someone else entered and moderated them |
 | Publishing results | Principal, Head of Department or Examinations Officer, if someone else entered them |

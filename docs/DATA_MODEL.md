@@ -92,7 +92,7 @@ erDiagram
   enrolments ||--o{ requirement_records : ""
 ```
 
-Exams and academic records (migrations 300 to 302). `results` holds every final mark, and everything below reads it:
+Exams and academic records (migrations 300 to 303). `results` holds every final mark, and everything below reads it:
 
 ```mermaid
 erDiagram
@@ -111,6 +111,10 @@ erDiagram
   exam_sittings ||--o{ exam_invigilators : ""
   exams ||--o{ exam_candidates : ""
   exams ||--o{ exam_incidents : ""
+  exams ||--o| exam_papers : "online paper"
+  exam_papers ||--|| quizzes : "purpose exam"
+  question_banks ||--o{ exam_bank_setters : "may read"
+  quiz_attempts ||--o{ exam_attempt_events : log
   exam_boards ||--o{ board_decisions : ""
   enrolments ||--o{ board_decisions : ""
   students ||--o{ academic_cases : ""
@@ -133,6 +137,8 @@ erDiagram
 | One live application per intake, one live enrolment per programme | Partial unique indexes |
 | Submitted marks are locked | Triggers refuse a change to a component mark or plan after submission, and to a published result, unless it carries a new approval |
 | Marks need several people | The moderator and the approver cannot be the submitter; the publisher cannot be the person who entered the mark |
+| An exam paper sent for checking is what students sit | Triggers refuse changes to its questions until it returns to draft; the moderator cannot be the submitter |
+| The log of an online exam is permanent | `exam_attempt_events` refuses updates and deletes |
 | A grading policy in use never changes | A trigger refuses edits once it leaves draft. Results point at the policy they were graded under |
 | Board decisions and closed cases are final | Triggers refuse changes; the person confirming or deciding cannot be the one who prepared or opened it |
 | Official documents cannot be altered | The content is frozen at issue. The only change allowed is revocation |

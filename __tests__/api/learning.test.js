@@ -250,7 +250,10 @@ describe('quizzes', () => {
     expect((await api(lecturer).get(`/learning/question-banks/${bank.id}/questions`)).status).toBe(404);
     expect((await api(lecturer).get(`/learning/quizzes/${quiz.id}`)).status).toBe(404);
     expect(JSON.stringify((await api(a).get(subject('/quizzes'))).body)).not.toContain('Final exam');
-    const t = expectOk(await begin(a, quiz.id));
+    expect((await begin(a, quiz.id)).status).toBe(404); // an exam needs an approved paper; examPaper.test.js sits one
+    const paper = [{ questionId: q[2].id, type: q[2].type, prompt: 'P', marks: 1, answer: null }];
+    const [{ id: attemptId }] = await db('quiz_attempts').insert({ quiz_id: quiz.id, student_id: a.studentId, number: 1, paper: JSON.stringify(paper), max_score: 1, ends_at: at(1) }).returning('id');
+    const t = { _id: attemptId };
     const done = expectOk(await api(a).post(`/learning/attempts/${t._id}/submit`));
     expect(done).toMatchObject({ status: 'submitted', score: null });
     expect(done.questions[0]).not.toHaveProperty('score');

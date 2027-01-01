@@ -6,6 +6,7 @@ import HttpError from '../utils/httpError.js';
 import { out, outAll, pick } from '../utils/rows.js';
 import { audit } from './audit.service.js';
 import { assertModule } from './coursePage.service.js';
+import { examSitting, logAttempt } from './examSitting.service.js';
 import { assertOwnFile } from './learningFile.service.js';
 import { getSetting } from './settings.service.js';
 import { enterAsLearner, enterAsReader, enterAsTeacher, enterSubject, personName, tellLearners, tellStudent, when } from './subjectAccess.service.js';
@@ -63,6 +64,23 @@ export const questionShape = (q) => {
     default: return [{}, null];
   }
 };
+const stored = (q) => questionShape(q).map((v) => (v === null ? null : JSON.stringify(v)));
+export const questionRow = (bankId, q) => {
+  const [content, answer] = stored(q);
+  return { ...pick(q, ['type', 'prompt', 'explanation', 'topic', 'difficulty', 'learningOutcome', 'marks']), bank_id: bankId, content, answer };
+};
+// Keeps the old wording in the version history and saves the new one.
+export const reviseQuestion = async (trx, actor, before, b) => {
+  const patch = pick(b, ['prompt', 'explanation', 'topic', 'difficulty', 'learningOutcome', 'marks']);
+  if (['options', 'correct', 'accepted', 'pairs', 'extraRight'].some((k) => b[k] !== undefined)) [patch.content, patch.answer] = stored({ ...b, type: before.type });
+  if (!Object.keys(patch).length) throw new HttpError(400, 'Nothing to update');
+  await trx('bank_question_versions').insert({ question_id: before.id, version: before.version, snapshot: JSON.stringify(before), replaced_by: actor.id });
+  const [row] = await trx('bank_questions').where({ id: before.id }).update({ ...patch, version: before.version + 1 }).returning('*');
+  return row;
+};
+export const versionsOf = async (conn, id) => (await conn('bank_question_versions').where({ question_id: id }).orderBy('version', 'desc'))
+  .map((v) => ({ version: v.version, replacedBy: v.replaced_by, replacedAt: v.replaced_at, question: out(v.snapshot) }));
+
 export const listQuestions = async (actor, bankId, { topic, type, difficulty }) => {
   await enterAsTeacher(db, actor, (await loadBank(db, bankId)).subject_id);
   const q = db('bank_questions').where({ bank_id: bankId }).whereNull('retired_at').orderBy('created_at');
@@ -73,11 +91,7 @@ export const listQuestions = async (actor, bankId, { topic, type, difficulty }) 
 };
 export const addQuestions = (actor, bankId, questions) => db.transaction(async (trx) => {
   await enterAsTeacher(trx, actor, (await loadBank(trx, bankId)).subject_id);
-  const rows = questions.map((q) => {
-    const [content, answer] = questionShape(q);
-    return { ...pick(q, ['type', 'prompt', 'explanation', 'topic', 'difficulty', 'learningOutcome', 'marks']), bank_id: bankId, content: JSON.stringify(content), answer: answer === null ? null : JSON.stringify(answer) };
-  });
-  const saved = await trx('bank_questions').insert(rows).returning('*');
+  const saved = await trx('bank_questions').insert(questions.map((q) => questionRow(bankId, q))).returning('*');
   await audit(trx, actor, 'question_bank.questions_added', 'question_bank', bankId, { after: { count: saved.length } });
   return outAll(saved);
 });
@@ -90,15 +104,7 @@ const loadQuestion = async (trx, actor, id) => {
 // Learners who already started keep the question as it was.
 export const updateQuestion = (actor, id, b) => db.transaction(async (trx) => {
   const before = await loadQuestion(trx, actor, id);
-  const patch = pick(b, ['prompt', 'explanation', 'topic', 'difficulty', 'learningOutcome', 'marks']);
-  if (['options', 'correct', 'accepted', 'pairs', 'extraRight'].some((k) => b[k] !== undefined)) {
-    const [content, answer] = questionShape({ ...b, type: before.type });
-    patch.content = JSON.stringify(content);
-    patch.answer = answer === null ? null : JSON.stringify(answer);
-  }
-  if (!Object.keys(patch).length) throw new HttpError(400, 'Nothing to update');
-  await trx('bank_question_versions').insert({ question_id: id, version: before.version, snapshot: JSON.stringify(before), replaced_by: actor.id });
-  const [row] = await trx('bank_questions').where({ id }).update({ ...patch, version: before.version + 1 }).returning('*');
+  const row = await reviseQuestion(trx, actor, before, b);
   await audit(trx, actor, 'question.updated', 'bank_question', id, { before, after: row });
   return out(row);
 });
@@ -106,8 +112,7 @@ export const questionHistory = async (actor, id) => {
   const q = await db('bank_questions').where({ id }).first();
   if (!q) throw new HttpError(404, 'Question not found');
   await enterAsTeacher(db, actor, (await loadBank(db, q.bank_id)).subject_id);
-  const old = await db('bank_question_versions').where({ question_id: id }).orderBy('version', 'desc');
-  return old.map((v) => ({ version: v.version, replacedBy: v.replaced_by, replacedAt: v.replaced_at, question: out(v.snapshot) }));
+  return versionsOf(db, id);
 };
 export const retireQuestion = (actor, id) => db.transaction(async (trx) => {
   await loadQuestion(trx, actor, id);
@@ -125,7 +130,7 @@ const loadQuiz = async (conn, id, { lock, sitting } = {}) => {
   if (!quiz) throw new HttpError(404, 'Quiz not found');
   return quiz;
 };
-const quizQuestions = (conn, quizId) => conn('quiz_questions as z').join('bank_questions as q', 'q.id', 'z.question_id').where('z.quiz_id', quizId).orderBy('z.position')
+export const quizQuestions = (conn, quizId) => conn('quiz_questions as z').join('bank_questions as q', 'q.id', 'z.question_id').where('z.quiz_id', quizId).orderBy('z.position')
   .select('q.*', 'z.marks', 'z.position');
 
 export const saveQuiz = (actor, { subjectId, id }, body) => db.transaction(async (trx) => {
@@ -160,7 +165,7 @@ export const setQuizQuestions = (actor, id, list) => db.transaction(async (trx) 
   if (ids.length) await trx('quiz_questions').insert(list.map((q, i) => ({ quiz_id: id, question_id: q.questionId, position: i + 1, marks: q.marks ?? known.find((k) => k.id === q.questionId).marks })));
   await audit(trx, actor, 'quiz.questions_set', 'quiz', id, { after: list });
 });
-const assertReady = async (trx, quiz) => {
+export const assertReady = async (trx, quiz) => {
   const list = await quizQuestions(trx, quiz.id);
   if (!list.length) throw new HttpError(409, 'Add questions first');
   if (quiz.questions_per_attempt) {
@@ -214,7 +219,7 @@ export const getQuiz = async (actor, id) => {
 
 // ---- Attempts ----
 
-const attemptSummary = (t) => ({
+export const attemptSummary = (t) => ({
   _id: t.id, number: t.number, startedAt: t.started_at, endsAt: t.ends_at, submittedAt: t.submitted_at, autoSubmitted: t.auto_submitted,
   status: !t.submitted_at ? 'in_progress' : t.graded_at ? 'graded' : 'waiting_for_marking', score: t.graded_at ? t.score : null, maxScore: t.max_score,
 });
@@ -257,7 +262,7 @@ const assertResponse = (q, r) => {
   if (!ok) throw new HttpError(400, `The answer to "${q.prompt.slice(0, 60)}" has the wrong form`);
 };
 
-const attemptView = async (conn, t, quiz, { staff = false } = {}) => {
+export const attemptView = async (conn, t, quiz, { staff = false } = {}) => {
   const answers = await conn('quiz_answers').where({ attempt_id: t.id });
   const { closes } = await closesFor(conn, quiz, t.student_id);
   const secret = quiz.purpose === 'exam' && !staff; // examinations releases these results itself
@@ -286,10 +291,11 @@ export const finishAttempt = async (trx, actor, t, auto) => {
   const [row] = await trx('quiz_attempts').where({ id: t.id })
     .update({ submitted_at: auto ? t.ends_at : trx.fn.now(), auto_submitted: auto, ...(waiting ? {} : { score: round(total), graded_at: trx.fn.now() }) }).returning('*');
   await audit(trx, actor, 'quiz.submitted', 'quiz_attempt', t.id, { after: { auto } });
+  if (await trx('quizzes').where({ id: t.quiz_id, purpose: 'exam' }).first('id')) await logAttempt(trx, t.id, auto ? 'auto_submitted' : 'submitted', actor);
   return row;
 };
 const overdue = (t) => !t.submitted_at && Date.now() > t.ends_at.getTime() + GRACE;
-const lockAttempt = (trx, id) => trx('quiz_attempts').where({ id }).forUpdate().first();
+export const lockAttempt = (trx, id) => trx('quiz_attempts').where({ id }).forUpdate().first();
 // Hands in what was saved once the time is up. Runs on its own, so the next step can refuse without undoing it.
 const closeIfOverdue = (id) => db.transaction(async (trx) => {
   const t = await lockAttempt(trx, id);
@@ -315,14 +321,16 @@ export const startAttempt = async (actor, quizId, { originalityAccepted } = {}) 
   }
   return db.transaction(async (trx) => {
     const quiz = await loadQuiz(trx, quizId, { sitting: true });
-    const studentId = await enterAsLearner(trx, actor, quiz.subject_id);
+    const exam = quiz.purpose === 'exam' && await examSitting(trx, actor, quizId);
+    const studentId = exam ? exam.studentId : await enterAsLearner(trx, actor, quiz.subject_id);
     await trx('students').where({ id: studentId }).forUpdate().first('id'); // two taps on Start make one attempt
     const used = await trx('quiz_attempts').where({ quiz_id: quizId, student_id: studentId }).orderBy('number');
     const open = used.find((t) => !t.submitted_at);
+    if (open && exam) await logAttempt(trx, open.id, 'resumed', actor);
     if (open) return attemptView(trx, open, quiz);
     const now = new Date();
-    const { closes, extra } = await closesFor(trx, quiz, studentId);
-    if (!quiz.published_at || quiz.opens_at > now) throw new HttpError(409, 'This quiz is not open yet');
+    const { closes, extra } = exam || await closesFor(trx, quiz, studentId);
+    if (!quiz.published_at || (exam ? exam.opens : quiz.opens_at) > now) throw new HttpError(409, 'This quiz is not open yet');
     if (now >= closes) throw new HttpError(409, 'This quiz has closed');
     if (used.length >= quiz.max_attempts) throw new HttpError(409, 'You have used all your attempts');
     if (quiz.needs_originality && originalityAccepted !== true) throw new HttpError(400, 'Accept the originality statement first');
@@ -333,6 +341,7 @@ export const startAttempt = async (actor, quizId, { originalityAccepted } = {}) 
       originality_accepted_at: quiz.needs_originality ? now : null,
     }).returning('*');
     await audit(trx, actor, 'quiz.started', 'quiz_attempt', t.id);
+    if (exam) await logAttempt(trx, t.id, 'started', actor);
     return attemptView(trx, t, quiz);
   });
 };
@@ -340,7 +349,7 @@ export const startAttempt = async (actor, quizId, { originalityAccepted } = {}) 
 export const saveAnswers = async (actor, attemptId, answers) => {
   await closeIfOverdue(attemptId);
   return db.transaction(async (trx) => {
-    const { t } = await ownAttempt(trx, actor, attemptId);
+    const { t, quiz } = await ownAttempt(trx, actor, attemptId);
     if (t.submitted_at) throw new HttpError(409, t.auto_submitted ? 'Time is up. The answers you had saved were handed in' : 'This attempt is already handed in');
     for (const a of answers) {
       const q = t.paper.find((x) => x.questionId === a.questionId);
@@ -351,6 +360,7 @@ export const saveAnswers = async (actor, attemptId, answers) => {
       await trx('quiz_answers').insert({ attempt_id: attemptId, question_id: a.questionId, response: a.response === undefined || a.response === null ? null : JSON.stringify(a.response), file_id: a.fileId ?? null, saved_at: new Date() })
         .onConflict(['attempt_id', 'question_id']).merge(['response', 'file_id', 'saved_at']);
     }
+    if (quiz.purpose === 'exam') await logAttempt(trx, attemptId, 'saved', actor, { questionIds: answers.map((a) => a.questionId) });
     return { saved: answers.length, secondsLeft: Math.max(0, Math.round((t.ends_at - Date.now()) / 1000)) };
   });
 };
@@ -380,6 +390,23 @@ export const listAttempts = async (actor, quizId) => {
     .orderBy(['p.last_name', 'p.first_name', 't.number']).select('t.*', 'st.student_number', db.raw(`${personName()} as student_name`));
   return rows.map((t) => ({ ...attemptSummary(t), student: { _id: t.student_id, fullName: t.student_name, registrationNumber: t.student_number } }));
 };
+// Saves marks on a handed-in attempt. It counts as graded once every question has one.
+export const applyMarks = async (trx, actor, t, { marks, feedback }) => {
+  if (!t.submitted_at) throw new HttpError(409, 'This attempt is still in progress');
+  for (const m of marks) {
+    const q = t.paper.find((x) => x.questionId === m.questionId);
+    if (!q) throw new HttpError(400, 'A question is not in this quiz');
+    if (m.score > q.marks) throw new HttpError(400, `The mark cannot be above ${q.marks}`);
+    await trx('quiz_answers').where({ attempt_id: t.id, question_id: m.questionId }).update({ score: m.score, ...(m.feedback !== undefined ? { feedback: m.feedback } : {}) });
+  }
+  const scores = await trx('quiz_answers').where({ attempt_id: t.id }).pluck('score');
+  const complete = scores.every((s) => s !== null);
+  const [row] = await trx('quiz_attempts').where({ id: t.id }).update({
+    ...(feedback !== undefined ? { feedback } : {}), ...(complete ? { score: round(scores.reduce((a, b) => a + b, 0)), graded_by: actor.id, graded_at: trx.fn.now() } : {}),
+  }).returning('*');
+  await audit(trx, actor, 'quiz.marked', 'quiz_attempt', t.id, { before: { score: t.score }, after: { marks, score: row.score } });
+  return { row, complete };
+};
 // Marks the written answers, and can correct an automatic mark.
 export const markAttempt = (actor, id, { marks, feedback }) => db.transaction(async (trx) => {
   const t = await lockAttempt(trx, id);
@@ -387,19 +414,7 @@ export const markAttempt = (actor, id, { marks, feedback }) => db.transaction(as
   const quiz = await trx('quizzes').where({ id: t.quiz_id }).first();
   if (quiz.purpose !== 'class') throw new HttpError(404, 'Attempt not found');
   await enterAsTeacher(trx, actor, quiz.subject_id);
-  if (!t.submitted_at) throw new HttpError(409, 'This attempt is still in progress');
-  for (const m of marks) {
-    const q = t.paper.find((x) => x.questionId === m.questionId);
-    if (!q) throw new HttpError(400, 'A question is not in this quiz');
-    if (m.score > q.marks) throw new HttpError(400, `The mark cannot be above ${q.marks}`);
-    await trx('quiz_answers').where({ attempt_id: id, question_id: m.questionId }).update({ score: m.score, ...(m.feedback !== undefined ? { feedback: m.feedback } : {}) });
-  }
-  const scores = await trx('quiz_answers').where({ attempt_id: id }).pluck('score');
-  const complete = scores.every((s) => s !== null);
-  const [row] = await trx('quiz_attempts').where({ id }).update({
-    ...(feedback !== undefined ? { feedback } : {}), ...(complete ? { score: round(scores.reduce((a, b) => a + b, 0)), graded_by: actor.id, graded_at: trx.fn.now() } : {}),
-  }).returning('*');
-  await audit(trx, actor, 'quiz.marked', 'quiz_attempt', id, { before: { score: t.score }, after: { marks, score: row.score } });
+  const { row, complete } = await applyMarks(trx, actor, t, { marks, feedback });
   if (complete && !t.graded_at) await tellStudent(trx, t.student_id, 'work_graded', `${quiz.title}: marked`, 'Your quiz has been marked. Sign in to see the result.');
   return attemptView(trx, row, quiz, { staff: true });
 });
