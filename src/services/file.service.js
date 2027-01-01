@@ -1,0 +1,39 @@
+import { createHash } from 'crypto';
+import HttpError from '../utils/httpError.js';
+
+const TYPES = [
+  ['application/pdf', (b) => b.subarray(0, 5).toString('latin1') === '%PDF-'],
+  ['image/jpeg', (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff],
+  ['image/png', (b) => b.subarray(0, 8).toString('hex') === '89504e470d0a1a0a'],
+];
+
+// The type is read from the content. The browser's claim and the file extension are ignored.
+// Files live in PostgreSQL: they survive redeploys on hosts without a disk and are covered by
+// the same backup. Only this file changes if they later move to S3-compatible storage.
+export const saveFile = async (trx, file, userId, { imagesOnly = false } = {}) => {
+  if (!file?.buffer?.length) throw new HttpError(400, 'A file is required');
+  const mime = TYPES.find(([, test]) => test(file.buffer))?.[0];
+  if (!mime || (imagesOnly && !mime.startsWith('image/'))) {
+    throw new HttpError(400, imagesOnly ? 'Only JPG and PNG images are accepted' : 'Only PDF, JPG and PNG files are accepted');
+  }
+  const [row] = await trx('files').insert({
+    file_name: file.originalname.replace(/[^\w.\- ]/g, '_').slice(-150),
+    mime_type: mime,
+    size_bytes: file.buffer.length,
+    sha256: createHash('sha256').update(file.buffer).digest('hex'),
+    content: file.buffer,
+    uploaded_by: userId,
+  }).returning(['id', 'file_name', 'mime_type', 'size_bytes']);
+  return row;
+};
+
+export const sendFile = async (conn, res, fileId) => {
+  const f = await conn('files').where({ id: fileId }).first();
+  if (!f) throw new HttpError(404, 'File not found');
+  res.set({
+    'Content-Type': f.mime_type,
+    'Content-Disposition': `attachment; filename="${f.file_name}"`,
+    'Cache-Control': 'private, no-store',
+  });
+  res.send(f.content);
+};

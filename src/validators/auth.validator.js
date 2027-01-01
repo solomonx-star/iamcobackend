@@ -1,18 +1,18 @@
-import { body, validationResult } from 'express-validator';
+import { body } from 'express-validator';
+import { check, optText, text } from './common.js';
 
-export const loginRules = [
-  body('email').isEmail().withMessage('Valid email required'),
-  body('password').notEmpty().withMessage('Password is required'),
-];
+const email = () => body('email').isEmail().withMessage('Valid email required').bail().toLowerCase();
+// bcrypt ignores everything after 72 bytes, so longer passwords are refused.
+const password = () => body('password').isString().isLength({ min: 10 }).withMessage('Password must be at least 10 characters')
+  .custom((v) => Buffer.byteLength(v) <= 72).withMessage('Password is too long');
+const code = () => body('code').matches(/^\d{6}$/).withMessage('Enter the 6-digit code');
 
-export const requestAdminSignupRules = [
-  body('fullName').notEmpty().withMessage('Full name required'),
-  body('email').isEmail().withMessage('Valid email required'),
-  body('password').isLength({ min: 6 }).withMessage('Password min 6 chars'),
-];
-
-export const validate = (req, res, next) => {
-  const errors = validationResult(req);
-  if (!errors.isEmpty()) return res.status(400).json({ success: false, errors: errors.array() });
-  next();
-};
+export const loginRules = check(email(), body('password').isString().notEmpty().withMessage('Password is required'));
+export const registerRules = check(text('firstName', 100), optText('middleName', 100), text('lastName', 100), email(), optText('phone', 30), password());
+export const codeRules = check(code());
+export const emailRules = check(email());
+export const resetRules = check(email(), code(), password());
+export const staffRules = check(text('firstName', 100), optText('middleName', 100), text('lastName', 100), email(), optText('phone', 30),
+  body('portalRole').isIn(['admin', 'lecturer', 'super_admin']).withMessage('portalRole must be admin, lecturer or super_admin'));
+export const accessRequestRules = check(
+  body('fullName').isString().trim().matches(/\S+\s+\S+/).withMessage('Full name required'), email(), password());

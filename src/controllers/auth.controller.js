@@ -1,66 +1,46 @@
-import jwt from "jsonwebtoken";
-import bcrypt from "bcryptjs";
-import User from "../models/user.js";
+import db from '../config/db.js';
+import { audit } from '../services/audit.service.js';
+import * as users from '../services/user.service.js';
+import { sendQueued } from '../services/notification.service.js';
+import logger from '../utils/logger.js';
 
-const signToken = (user) => {
-  return jwt.sign(
-    { id: user._id, email: user.email, role: user.role },
-    process.env.JWT_SECRET,
-    {
-      expiresIn: process.env.JWT_EXPIRES_IN || "7d",
-    }
-  );
-};
+const visitor = (req) => ({ id: null, ip: req.ip, userAgent: req.get('user-agent')?.slice(0, 300) });
+// Delivery must never hold up or fail the request that queued the message.
+export const deliver = () => sendQueued().catch((err) => logger.error(`Mail delivery failed: ${err.message}`));
 
-export const login = async (req, res) => {
-  const { email, password } = req.body;
+export const login = async (req, res) => res.json({ statusCode: 200, ...(await users.login(req.body, visitor(req))) });
+export const superAdminLogin = async (req, res) =>
+  res.json({ message: 'Super admin login successful', ...(await users.login(req.body, visitor(req), { superAdminOnly: true })) });
 
-  const user = await User.findOne({ email });
-  if (!user) return res.status(401).json({ message: "Invalid credentials" });
-
-  if (!user.approved) {
-    return res.status(403).json({
-      message: "Account pending approval",
-    });
-  }
-
-  const isMatch = await bcrypt.compare(password, user.password);
-  if (!isMatch) return res.status(401).json({ message: "Invalid credentials" });
-
-const token = jwt.sign(
-  {
-    id: user._id,
-    role: user.role,
-    institute: user.institute,
-  },
-  process.env.JWT_SECRET,
-  { expiresIn: "6d" }
-);
-
-
-  res.cookie("token", token, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    // path: "/",
-    maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
+export const logout = async (req, res) => {
+  await db.transaction(async (trx) => {
+    await users.endSessions(trx, req.user.id);
+    await audit(trx, req.user, 'auth.logout', 'user', req.user.id);
   });
-
-  res.json({ statusCode: 200, token, user });
+  res.json({ statusCode: 200, message: 'Logged out successfully' });
 };
+export const getMe = async (req, res) => res.json(await users.userView(req.user.id));
 
-export const getMe = async (req, res) => {
-  const user = await User.findById(req.user.id).select("-password");
-  res.json(user);
+export const register = async (req, res) => {
+  await users.registerApplicant(req.body, visitor(req));
+  res.status(201).json({ message: 'Account created. Sign in and enter the code sent to your email.' });
+  deliver();
 };
-
-export const logout = (req, res) => {
-  res.cookie("token", "", {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    path: "/",
-    expires: new Date(0),
-  });
-  res.json({ statusCode: 200, message: "Logged out successfully" });
+export const verifyEmail = async (req, res) => {
+  await users.verifyEmail(req.user, req.body.code);
+  res.json({ message: 'Email verified' });
+};
+export const resendCode = async (req, res) => {
+  if (!req.user.emailVerified) await db.transaction((trx) => users.issueCode(trx, req.user.id, 'verify_email'));
+  res.json({ message: 'If your email still needs verifying, a new code is on its way' });
+  deliver();
+};
+export const forgotPassword = async (req, res) => {
+  await users.requestReset(req.body.email);
+  res.json({ message: 'If that email has an account, a code is on its way' });
+  deliver();
+};
+export const resetPassword = async (req, res) => {
+  await users.resetPassword(req.body, visitor(req));
+  res.json({ message: 'Password changed. Sign in with the new one.' });
 };

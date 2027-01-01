@@ -1,60 +1,49 @@
-import express, { json, urlencoded } from 'express';
+import express, { json } from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
 import compression from 'compression';
 import morgan from 'morgan';
-import rateLimit from 'express-rate-limit';
-import adminRoutes from './routes/admin.route.js';
+import { rateLimit } from 'express-rate-limit';
+import db from './config/db.js';
+import errorHandler from './middlewares/errorHandler.js';
+import applicationRoutes from './routes/application.route.js';
 import authRoutes from './routes/auth.route.js';
-import lecturerRoutes from './routes/lecturer.route.js';
+import catalogueRoutes from './routes/catalogue.route.js';
+import governanceRoutes from './routes/governance.route.js';
 import studentRoutes from './routes/student.route.js';
 import superAdminRoutes from './routes/superAdmin.route.js';
-import classRoutes from './routes/class.route.js';
-import subjectRoutes from './routes/subject.route.js';
-import errorHandler from './middlewares/errorHandler.js';
-import assignmentRoutes from './routes/assignment.route.js';
-import submissionRoutes from './routes/submission.route.js';
-import attendanceRoutes from './routes/attendance.route.js';
-import feeStructureRoutes from './routes/feeStructure.route.js';
-import themeRoutes from './routes/theme.route.js';
-import salaryRoutes from './routes/salary.route.js';
-import accountRoutes from './routes/account.route.js';
+import userRoutes from './routes/user.route.js';
+import { requestAccess } from './controllers/user.controller.js';
+import { accessRequestRules } from './validators/auth.validator.js';
 
 const app = express();
 
-// Middlewares
+// Number of proxies in front of the app. Without it every visitor shares one address and one rate limit.
+app.set('trust proxy', Number(process.env.TRUST_PROXY || 0));
+
 app.use(helmet());
-app.use(cors());
+app.use(cors({ origin: process.env.CORS_ORIGINS ? process.env.CORS_ORIGINS.split(',').map((o) => o.trim()) : true }));
 app.use(json({ limit: '10mb' }));
-app.use(urlencoded({ extended: true }));
 app.use(compression());
-app.use(morgan('dev'));
+if (process.env.NODE_ENV !== 'test') app.use(morgan('dev'));
+app.use(rateLimit({ windowMs: 15 * 60 * 1000, limit: Number(process.env.RATE_LIMIT_MAX || 2000) }));
 
-// Rate limiter (basic)
-const limiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 100,
-});
-app.use(limiter);
-
-// Routes
 app.get('/', (req, res) => res.json({ message: 'API is running' }));
-app.use('/api/v1/admin', adminRoutes);
-app.use('/api/v1/auth', authRoutes);
-app.use('/api/v1/lecturer', lecturerRoutes);
-app.use('/api/v1/student', studentRoutes);
-app.use('/api/v1/super-admin', superAdminRoutes);
-app.use('/api/v1/class', classRoutes);
-app.use('/api/v1/subject', subjectRoutes);
-app.use('/api/v1/assignment', assignmentRoutes);
-app.use('/api/v1/submission', submissionRoutes);
-app.use('/api/v1/attendance', attendanceRoutes);
-app.use('/api/v1/fees-structure', feeStructureRoutes);
-app.use('/api/v1/salary', salaryRoutes);
-app.use('/api/v1/account', accountRoutes);
-app.use('/api/v1/theme', themeRoutes);
+app.get('/health', async (req, res) => {
+  await db.raw('select 1');
+  res.json({ status: 'ok' });
+});
 
-// Error handler (last)
+app.use('/api/v1/auth', authRoutes);
+app.use('/api/v1/super-admin', superAdminRoutes);
+app.post('/api/v1/admin/admin-request', accessRequestRules, requestAccess);
+app.use('/api/v1/users', userRoutes);
+app.use('/api/v1/applications', applicationRoutes);
+app.use('/api/v1/students', studentRoutes);
+app.use('/api/v1', governanceRoutes);
+app.use('/api/v1', catalogueRoutes);
+
+app.use((req, res) => res.status(404).json({ message: 'Not found' }));
 app.use(errorHandler);
 
 export default app;
