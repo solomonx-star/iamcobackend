@@ -2,8 +2,8 @@
 
 Node.js, Express 5 and PostgreSQL. PostgreSQL is the only database; uploaded files are stored in it too.
 
-**Working now:** accounts, scoped roles, approvals, audit trail, campuses, programmes, versioned curricula, intakes, admissions, student records, course registration, ID cards, legacy import, classes, subjects, timetables, rooms, attendance, course pages, assignments, quizzes, class discussion, lecturer workload, gradebooks and results, exam timetables, boards of examiners, appeals, transcripts and certificates, fees, payroll, student accounts, scholarships, refunds, payment verification, general accounting, themes, uploads, two-step sign-in, website content, enquiries, messages, helpdesk and personal data requests.
-**Not yet:** see [docs/NEXT_STEPS.md](docs/NEXT_STEPS.md). The tables are described in [docs/DATA_MODEL.md](docs/DATA_MODEL.md). Timetable, teaching and learning routes are in [docs/TEACHING_API.md](docs/TEACHING_API.md). Finance is in [docs/FINANCE.md](docs/FINANCE.md).
+**Working now:** accounts, scoped roles, approvals, audit trail, campuses, programmes, versioned curricula, intakes, admissions, student records, course registration, ID cards, legacy import, classes, subjects, timetables, rooms, attendance, course pages, assignments, quizzes, class discussion, lecturer workload, gradebooks and results, exam timetables, boards of examiners, appeals, transcripts and certificates, fees, payroll, student accounts, scholarships, refunds, payment verification, general accounting, themes, uploads, two-step sign-in, website content, enquiries, messages, helpdesk, personal data requests, internships, employers, alumni, qualification checks, policies, quality reviews, reports to regulators, dashboards and KPIs.
+**Not yet:** see [docs/NEXT_STEPS.md](docs/NEXT_STEPS.md). The tables are described in [docs/DATA_MODEL.md](docs/DATA_MODEL.md). Timetable, teaching and learning routes are in [docs/TEACHING_API.md](docs/TEACHING_API.md). Finance is in [docs/FINANCE.md](docs/FINANCE.md). Careers, alumni and quality are in [docs/CAREERS_AND_QUALITY.md](docs/CAREERS_AND_QUALITY.md). Dashboards are in [docs/REPORTING.md](docs/REPORTING.md), with every formula in [docs/KPIS.md](docs/KPIS.md).
 **No real payment provider is connected.** Online payment works only with a simulated one.
 
 ## Run it
@@ -19,7 +19,7 @@ npm run dev
 
 Two System Owners are needed because every role grant must be approved by someone other than the person who asked for it. Each must set up two-step sign-in at first sign-in; until then their rights are withheld.
 
-Run `npm run jobs` every few minutes (cron). It sends queued email and group messages, follows up online payments and refunds, sends fee and work reminders, expires offers, hands in quizzes whose time is up and applies retention periods.
+Run `npm run jobs` every few minutes (cron). It sends queued email and group messages, follows up online payments and refunds, sends fee, work and quality reminders, expires offers, hands in quizzes whose time is up and applies retention periods.
 
 Tests need an empty PostgreSQL database with "test" in its name. **The tests erase it.**
 
@@ -65,6 +65,8 @@ Everything is under `/api/v1` and takes `Authorization: Bearer <token>` unless m
 | Exams and records | `/academics/` `policies` `gradebooks` `exam-periods` `exams` `exam-banks` `exam-papers` `exam-scripts` `boards` `progress` `cases` `documents` `verify/:token` (public). Every endpoint is described in [docs/ACADEMICS_API.md](docs/ACADEMICS_API.md) |
 | Fees | `/admin/fees/` `create` `assign` `assign/class` `students` `student/:id` `student/:id/payment` `student/:id/payments` `payment/:id/receipt` `payment/:id/reversal`; `/fees-structure`; `/account`; `/student/` `my-fees` `my-payments` |
 | Finance and payments | `/finance` and `/payments`: see [docs/FINANCE.md](docs/FINANCE.md). `POST /payments/callbacks/:provider` (public, signed) |
+| Careers, alumni and quality | `/careers` `/public/careers` (public) `/quality`: see [docs/CAREERS_AND_QUALITY.md](docs/CAREERS_AND_QUALITY.md) |
+| Dashboards and reports | `/reporting`: see [docs/REPORTING.md](docs/REPORTING.md) |
 | Payroll | `/salary/` `pay-salary` (prepare) `salary-slips` `summary/:month` `lecturer/:id` `:id` `:id/mark-paid` |
 | Look and files | `/theme`; `GET /theme/active` (public); `/upload/` `profile-photo` `institute-logo` `assignment-file`; `GET /files/:id/:signature` (public, signed link) |
 

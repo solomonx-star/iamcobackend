@@ -4,7 +4,9 @@
 
 1. **Teaching.** Timetables, learning and workload work now. Link each subject to its course offering (`PUT /teaching/subjects/:id/offering`) so that course registration decides who is in the class. Not built: a similarity-check service (flags can hold its percentage and report link), calendar feeds, and attendance taken from a video provider.
 2. **Exams and results.** Built; see [ACADEMICS_API.md](ACADEMICS_API.md). Management must approve a grading policy and name signatories before official documents can be issued. Online exams work without device lockdown, cameras or identity checks. Appoint setters for each exam bank.
-3. **Finance.** Built; see [FINANCE.md](FINANCE.md). Left: connect a real payment provider once the College chooses one, and make transcripts and registration check `financial_holds`.
+3. **Finance.** Built; see [FINANCE.md](FINANCE.md). Left: connect a real payment provider once the College chooses one.
+4. **Careers, quality and dashboards.** Built; see [CAREERS_AND_QUALITY.md](CAREERS_AND_QUALITY.md) and [REPORTING.md](REPORTING.md). Employers use private links and a public form; they have no login of their own.
+5. **Still missing from the brief.** A parent or sponsor view of one student with consent, offer letters as PDF, actions on many applications at once, import of old fees, grades and staff, sending by SMS and WhatsApp, and automatic tests on every pull request.
 
 ## Before real student data goes in
 

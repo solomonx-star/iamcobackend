@@ -1,6 +1,7 @@
 // Transcripts and certificates: numbered, frozen when issued, checked by anyone holding the QR code, revoked but never edited.
 import { randomBytes } from 'crypto';
 import db from '../config/db.js';
+import { assertNotHeld } from '../finance/adjustments.js';
 import HttpError from '../utils/httpError.js';
 import { out, outAll } from '../utils/rows.js';
 import { assertCan, can } from './access.service.js';
@@ -17,6 +18,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 const personOf = (conn, studentId) => conn('students as s').join('persons as p', 'p.id', 's.person_id').where('s.id', studentId).first('s.student_number', 's.person_id', 'p.first_name', 'p.middle_name', 'p.last_name', 'p.date_of_birth');
 // What the document will say. Refuses when something on it would not be official yet.
 const compose = async (trx, e, kind) => {
+  await assertNotHeld(trx, e.student_id, kind);
   const signatories = await getSetting('documents.signatories', trx);
   if (!signatories?.length) throw new HttpError(409, 'Add the approved signatories in settings first (documents.signatories)');
   const s = await standingOf(trx, e);

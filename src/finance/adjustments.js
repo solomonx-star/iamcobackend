@@ -194,9 +194,12 @@ export const releaseHold = (actor, id, note) => db.transaction(async (trx) => {
   await trx('financial_holds').where({ id }).update({ released_by: actor.id, released_at: trx.fn.now(), release_note: note });
   await audit(trx, actor, 'financial_hold.released', 'student', h.student_id, { after: { note } });
 });
-// For other modules: true when an approved hold covers this service. Nothing is blocked unless a module asks.
+// For other modules: true when an approved hold covers this service. Used for registration, transcript and certificate.
 export const isHeld = async (studentId, service, conn = db) =>
   Boolean(await conn('financial_holds').where({ student_id: studentId }).whereNull('released_at').whereRaw('? = ANY(services)', [service]).first('id'));
+export const assertNotHeld = async (trx, studentId, service) => {
+  if (await isHeld(studentId, service, trx)) throw new HttpError(409, `An approved financial hold covers this (${service}). Finance can release it`);
+};
 
 // ---- Reminders (run by npm run jobs) ----
 

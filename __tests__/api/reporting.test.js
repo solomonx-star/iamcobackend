@@ -141,3 +141,15 @@ test('exports open as CSV, Excel and PDF, without live formulas, for those who m
   expect((await api(officer).get('/reporting/dashboards/admissions?format=csv')).status).toBe(403);
   expect(await db('audit_events').where({ action: 'report.exported' })).toHaveLength(5);
 });
+
+test('a financial hold stops only the services it names', async () => {
+  const [approval] = await db('approval_requests').insert({ kind: 'student.financial_hold', entity_type: 'student', entity_id: c.learners[2].studentId, reason: 'Debt', requested_by: finance.id }).returning('id');
+  await db('financial_holds').insert({ student_id: c.learners[2].studentId, services: ['transcript'], reason: 'Debt', approval_id: approval.id });
+  const issue = (n) => api(c.registrar).post('/academics/documents/transcripts', { enrolmentId: enrolments[n] });
+  expect((await issue(2)).body.message).toMatch(/financial hold/);
+  expect((await issue(3)).body.message).not.toMatch(/financial hold/);
+  const register = async () => (await api(c.registrar).post(`/students/enrolments/${enrolments[2]}/courses`, { offeringId: (await db('course_offerings').first('id')).id })).body.message;
+  expect(await register()).not.toMatch(/financial hold/);
+  await db('financial_holds').update({ services: ['transcript', 'registration'] });
+  expect(await register()).toMatch(/financial hold/);
+});

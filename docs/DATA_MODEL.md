@@ -173,6 +173,36 @@ erDiagram
   payment_vouchers ||--|{ voucher_lines : ""
 ```
 
+Careers, alumni and quality:
+
+```mermaid
+erDiagram
+  employers ||--o{ opportunities : offers
+  opportunities ||--o{ opportunity_applications : ""
+  persons ||--o{ opportunity_applications : makes
+  enrolments ||--o{ placements : ""
+  employers ||--o{ placements : hosts
+  placements ||--o{ placement_logs : ""
+  placements ||--o{ placement_evaluations : ""
+  career_events ||--o{ career_event_bookings : ""
+  persons ||--o| alumni_profiles : ""
+  enrolments ||--o{ graduate_outcomes : ""
+  outcome_surveys |o--o{ graduate_outcomes : ""
+  enrolments |o--o{ verification_requests : "matched to"
+  policies ||--|{ policy_versions : ""
+  policy_versions ||--o{ policy_acknowledgements : ""
+  quality_reviews |o--o{ quality_actions : ""
+  quality_actions ||--o{ quality_action_updates : ""
+  curriculum_versions ||--o{ programme_outcomes : ""
+  programme_outcomes ||--o{ outcome_courses : ""
+  report_templates ||--o{ regulatory_reports : ""
+  regulatory_reports ||--o{ report_evidence : ""
+  evidence_items ||--o{ report_evidence : ""
+  retention_rules ||--o{ disposals : ""
+```
+
+Dashboards have no tables. Figures are read from the records above.
+
 ## Rules the database itself enforces
 
 | Rule from the brief | How |
@@ -199,6 +229,8 @@ erDiagram
 | No double booking | Exclusion constraints stop one room, or one lecturer, being used twice at the same time, across classes, exams and events |
 | Practical requirements do not change under existing students | They are part of the curriculum version and frozen with it |
 | Teaching evaluations are anonymous | Who answered and what was answered are separate tables with no link |
+| An approved policy never changes | A trigger refuses edits to an approved version, and acknowledgements point at the version that was read |
+| A report to a regulator is what was approved | A trigger refuses changes to its figures and answers once approved |
 | SLE as primary currency | Default on every money column; amounts are `numeric`, never floating point |
 
 ## Choices worth knowing

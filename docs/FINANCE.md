@@ -179,7 +179,7 @@ Reports with rows take `format=csv` or `format=pdf`. There is no Excel file, but
 
 ## Known limits
 
-- **Holds are recorded, not enforced.** Transcript, registration and other modules must check `financial_holds` before serving a student.
+- **Holds stop three services:** `registration` (new course registrations), `transcript` and `certificate`. A hold on any other service named in the policy is recorded but stops nothing.
 - The template's own fee structures (`/fees-structure` and `/admin/fees`) still bill without an approval. Use schedules for official fees.
 - A salary posts its net amount against "Bank, account not stated", because the template does not record which account paid. Deductions owed to an authority are not posted separately until the College approves its payroll rules.
 - The QuickBooks and Xero files follow their published import columns. They have not been loaded into a real account, so check one against the College's own template first. Accounts must exist there with the same names or codes.
