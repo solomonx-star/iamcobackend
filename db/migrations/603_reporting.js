@@ -18,6 +18,7 @@ const GRANTS = {
   finance_manager: [...all('finance'), 'reports.export'],
   communications_officer: all('marketing'),
   hr_officer: all('operations'),
+  facilities_officer: all('operations'),
   careers_officer: [...all('careers'), 'reports.export'],
   quality_officer: [...all('academic', 'operations', 'careers', 'quality'), 'reports.export'],
 };

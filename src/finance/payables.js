@@ -8,6 +8,7 @@ import { nextNumber } from '../services/settings.service.js';
 import HttpError from '../utils/httpError.js';
 import { like, paginate, pick } from '../utils/rows.js';
 import { checkBudget } from './budgets.js';
+import { matchWarning } from '../resources/matching.js';
 import { cents, find, fullNameSql, lock, money, sle, thisYear, today, total } from './common.js';
 import { bankLedger, post, postReverse } from './ledger.js';
 
@@ -37,7 +38,8 @@ const lineRows = async (trx, lines, parentId) => {
 
 // ---- Purchase orders ----
 
-export const createOrder = (actor, b) => db.transaction(async (trx) => {
+// Also used when an order is raised from a requisition.
+export const placeOrder = async (trx, actor, b) => {
   await activeSupplier(trx, b.supplierId);
   const warning = await checkBudget(trx, b.lines, b.orderedOn ?? today());
   const [o] = await trx('purchase_orders').insert({
@@ -46,7 +48,8 @@ export const createOrder = (actor, b) => db.transaction(async (trx) => {
   await trx('purchase_order_lines').insert(await lineRows(trx, b.lines, o.id));
   await requestApproval(trx, actor, { kind: 'purchase_order.approve', entityType: 'purchase_order', entityId: o.id, reason: b.reason, payload: { number: o.po_number, total: o.total, budgetWarning: warning } });
   return o;
-});
+};
+export const createOrder = (actor, b) => db.transaction((trx) => placeOrder(trx, actor, b));
 registerApproval('purchase_order.approve', {
   permission: 'approve.payable',
   apply: async (trx, r, actor) => {
@@ -79,18 +82,20 @@ const createPayable = async (trx, actor, b, extra, file) => {
     file_id: file ? (await saveFile(trx, file, actor.id)).id : null, created_by: actor.id, ...extra,
   }).returning('*');
   await trx('payable_lines').insert(await lineRows(trx, b.lines, p.id));
-  await requestApproval(trx, actor, { kind: 'payable.approve', entityType: 'payable', entityId: p.id, reason: b.note || `${p.kind === 'supplier_bill' ? 'Supplier bill' : 'Expense claim'} ${p.payable_number}`, payload: { number: p.payable_number, total: p.total, budgetWarning: warning } });
+  await requestApproval(trx, actor, { kind: 'payable.approve', entityType: 'payable', entityId: p.id, reason: b.note || `${p.kind === 'supplier_bill' ? 'Supplier bill' : 'Expense claim'} ${p.payable_number}`, payload: { number: p.payable_number, total: p.total, budgetWarning: warning, ...(p.match_warning ? { matchWarning: p.match_warning } : {}) } });
   return p;
 };
 export const createBill = (actor, b, file) => db.transaction(async (trx) => {
   await activeSupplier(trx, b.supplierId);
+  let warning = null;
   if (b.purchaseOrderId) {
     const o = await lock(trx, 'purchase_orders', b.purchaseOrderId, 'Purchase order');
     if (o.supplier_id !== b.supplierId || o.status !== 'approved') throw new HttpError(409, 'Choose an approved order from this supplier');
     const { n } = await trx('payables').where({ purchase_order_id: o.id }).whereIn('status', ['awaiting_approval', 'approved']).sum({ n: 'total' }).first();
     if (cents(n ?? 0) + cents(total(b.lines)) > cents(o.total)) throw new HttpError(409, `Bills would pass the order total of ${sle(o.total)}`);
+    warning = await matchWarning(trx, o, total(b.lines));
   }
-  return createPayable(trx, actor, b, { kind: 'supplier_bill', supplier_id: b.supplierId, purchase_order_id: b.purchaseOrderId ?? null, supplier_reference: b.supplierReference }, file);
+  return createPayable(trx, actor, b, { kind: 'supplier_bill', supplier_id: b.supplierId, purchase_order_id: b.purchaseOrderId ?? null, supplier_reference: b.supplierReference, match_warning: warning }, file);
 });
 export const createClaim = (actor, b, file) => db.transaction((trx) => {
   if (!['super_admin', 'admin', 'lecturer'].includes(actor.role)) throw new HttpError(403, 'Only staff can claim expenses');
@@ -105,6 +110,8 @@ registerApproval('payable.approve', {
     // Approved first, so that the budget check does not count this bill as waiting as well.
     await trx('payables').where({ id: p.id }).update({ status: 'approved', approval_id: r.id });
     await trx('payables').where({ id: p.id }).update({ budget_warning: await checkBudget(trx, lines.map(camelLine), p.billed_on, p.purchase_order_id) });
+    // More may have been delivered since the bill arrived.
+    if (p.purchase_order_id) await trx('payables').where({ id: p.id }).update({ match_warning: await matchWarning(trx, await lock(trx, 'purchase_orders', p.purchase_order_id, 'Purchase order'), p.total, p.id) });
     await post(trx, actor, {
       description: `${p.payable_number}${p.supplier_reference ? ` (${p.supplier_reference})` : ''}`, sourceType: 'payable', sourceId: p.id,
       lines: [...lines.map((l) => ({ ...l, account: l.account_id, debit: l.amount, memo: l.description })), { account: control(p), credit: p.total }],

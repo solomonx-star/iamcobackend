@@ -44,7 +44,6 @@ A figure that cannot be given has `value: null`, a code in `unavailable` and a `
 | `filter_not_supported` | The figure does not carry one of the chosen filters, listed in `notSupported`. It is not shown unfiltered, because that would look like the filtered figure |
 | `outside_your_role` | The person's role is limited to a programme or campus, and this figure cannot be narrowed to it |
 | `too_few_people` | Fewer people than `reporting.minimum_group`. When one group is hidden, the next smallest is hidden too |
-| `module_not_installed` | The HR, library and procurement tables are not there |
 
 ## Who sees what
 

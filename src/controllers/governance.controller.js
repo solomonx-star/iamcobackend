@@ -51,7 +51,8 @@ export const listSettings = async (req, res) => res.json({ data: outAll(await db
 
 const numberOrNull = (v) => v === null || (typeof v === 'number' && v > 0);
 const monthsOrNull = (v) => v === null || (Number.isInteger(v) && v >= 1 && v <= 1200);
-const SETTING_RULES = {
+// Other modules add rules for their own settings with Object.assign.
+export const SETTING_RULES = {
   'privacy.response_days': (v) => Number.isInteger(v) && v > 0 && v <= 365,
   'retention.leads_months': monthsOrNull,
   'retention.web_events_months': monthsOrNull,

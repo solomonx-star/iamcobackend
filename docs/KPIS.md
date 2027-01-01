@@ -71,13 +71,13 @@ This file is written by `npm run docs:kpis` from `src/reporting/kpis.js`. Do not
 | Room use | `operations.room_use` | percent | Booked hours, maintenance left out ÷ hours rooms are open × 100. Opening hours come from reporting.room_hours; closure days are taken off. | Period | campus | `rooms`, `room_bookings`, `closure_days` |
 | Help requests | `operations.tickets` | count | Requests received in the period. Confidential categories are never counted here. | Period | campus, department, programme, status, month | `support_tickets` |
 | Help requests answered on time | `operations.tickets_on_time` | percent | Requests resolved by their due date ÷ requests that are resolved or past their due date × 100. | Period | campus, department, programme, status, month | `support_tickets` |
-| Staff in post | `operations.staff` | count | Staff whose employment status is active. | Now | campus, department, status | `report_staff` |
+| Staff in post | `operations.staff` | count | Staff who have not left, including those working their notice. | Now | campus, department, status | `report_staff` |
 | Staff documents expiring | `operations.staff_documents_expiring` | count | Contracts and staff documents that expire within 60 days or have expired. | Now | campus | `report_expiring` |
-| Library copies on loan | `operations.library_loans` | percent | Copies on loan ÷ copies held × 100. | Now | campus | `report_library` |
+| Library copies on loan | `operations.library_loans` | percent | Copies on loan ÷ copies held × 100. Withdrawn copies are left out. | Now | campus | `report_library` |
 | Library loans overdue | `operations.library_overdue` | count | Copies on loan past their return date. | Now | campus | `report_library` |
-| Assets held | `operations.assets` | count | Assets on the register. Group by status to see those out of use. | Now | campus, status | `report_assets` |
-| Items below minimum stock | `operations.low_stock` | count | Stock items at or below their minimum level. | Now | campus | `report_low_stock` |
-| Maintenance overdue | `operations.maintenance_overdue` | count | Maintenance requests past their due date. | Now | campus, status | `report_maintenance` |
+| Assets held | `operations.assets` | count | Assets on the register, except those lost or disposed of. Group by status to see those under repair. | Now | campus, status | `report_assets` |
+| Items below minimum stock | `operations.low_stock` | count | Active stock items below their minimum level, counting each campus. | Now | campus | `report_low_stock` |
+| Maintenance overdue | `operations.maintenance_overdue` | count | Maintenance requests that are not finished and are past their due date. | Now | campus, status | `report_maintenance` |
 | Purchase requests | `operations.requisitions` | count | Purchase requests on record. Group by status to see those waiting. | Now | campus, department, status | `report_requisitions` |
 | Value of approved orders | `operations.orders` | money | Total of purchase orders dated in the period that are approved or closed. | Period | status, month | `purchase_orders` |
 

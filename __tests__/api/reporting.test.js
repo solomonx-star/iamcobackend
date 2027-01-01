@@ -98,6 +98,15 @@ describe('figures', () => {
   });
 });
 
+test('staff who left and assets that are gone are not counted', async () => {
+  const get = async (code) => expectOk(await api(principal).get(`/reporting/kpis/${code}`)).value;
+  const people = [await makeUser({ portalRole: 'lecturer' }), await makeUser({ portalRole: 'lecturer' })];
+  const [staff, assets] = [await get('operations.staff'), await get('operations.assets')];
+  for (const [i, status] of ['leaving', 'left'].entries()) await db('staff_profiles').where({ user_id: people[i].id }).update({ employment_status: status, left_on: status === 'left' ? on(0) : null });
+  await db('assets').insert(['in_use', 'lost'].map((status, i) => ({ asset_tag: `A-${i}`, name: 'Laptop', category: 'computer', campus_id: c.campus.id, status })));
+  expect([await get('operations.staff') - staff, await get('operations.assets') - assets]).toEqual([-1, 1]);
+});
+
 describe('who sees what', () => {
   test('a role sees only its dashboards, and a limited role only its programme', async () => {
     expect((await api(careers).get('/reporting/dashboards/finance')).status).toBe(403);

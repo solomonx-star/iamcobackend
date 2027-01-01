@@ -11,6 +11,9 @@ const hash = bcrypt.hashSync(PASSWORD, 4);
 
 export const resetDb = async () => {
   if (!/test/.test(new URL(process.env.TEST_DATABASE_URL).pathname)) throw new Error('Refusing to reset a database not named as a test');
+  // In small steps: dropping every table at once needs more locks than a default PostgreSQL allows.
+  const tables = await db('pg_tables').where({ schemaname: 'public' }).pluck('tablename');
+  for (let i = 0; i < tables.length; i += 40) await db.raw(`DROP TABLE IF EXISTS ${tables.slice(i, i + 40).map((t) => `"${t}"`).join(', ')} CASCADE`);
   await db.raw('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
   await db.migrate.latest();
 };

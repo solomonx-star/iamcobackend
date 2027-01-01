@@ -215,14 +215,14 @@ export const DATASETS = {
       WHERE v.closes_at < now() AND (SELECT count(*) FROM evaluation_answers z WHERE z.evaluation_id = v.id) >= (:least)::int`,
   },
 
-  // Read-only views from the HR, library and procurement module. Without that module these KPIs say so.
-  staff: { sources: ['report_staff'], needs: 'report_staff', basis: 'now', dims: { campusId: 'campus_id', departmentId: 'department_id', status: 'status' }, sql: 'SELECT campus_id, department_id, employment_status AS status, staff FROM report_staff' },
-  expiring: { sources: ['report_expiring'], needs: 'report_expiring', basis: 'now', dims: { campusId: 'campus_id' }, sql: 'SELECT campus_id, expires_on, items FROM report_expiring' },
-  library: { sources: ['report_library'], needs: 'report_library', basis: 'now', dims: { campusId: 'campus_id' }, sql: 'SELECT campus_id, copies, on_loan, overdue FROM report_library' },
-  assets: { sources: ['report_assets'], needs: 'report_assets', basis: 'now', dims: { campusId: 'campus_id', status: 'status' }, sql: 'SELECT campus_id, status, assets FROM report_assets' },
-  stock: { sources: ['report_low_stock'], needs: 'report_low_stock', basis: 'now', dims: { campusId: 'campus_id' }, sql: 'SELECT campus_id, item_id FROM report_low_stock' },
-  maintenance: { sources: ['report_maintenance'], needs: 'report_maintenance', basis: 'now', dims: { campusId: 'campus_id', status: 'status' }, sql: 'SELECT campus_id, status, requests, overdue FROM report_maintenance' },
-  requisitions: { sources: ['report_requisitions'], needs: 'report_requisitions', basis: 'now', dims: { campusId: 'campus_id', departmentId: 'department_id', status: 'status' }, sql: 'SELECT campus_id, department_id, status, requisitions FROM report_requisitions' },
+  // Read-only views kept by the HR, library and procurement modules. They hold counts only, never names.
+  staff: { sources: ['report_staff'], basis: 'now', dims: { campusId: 'campus_id', departmentId: 'department_id', status: 'status' }, sql: 'SELECT campus_id, department_id, employment_status AS status, staff FROM report_staff' },
+  expiring: { sources: ['report_expiring'], basis: 'now', dims: { campusId: 'campus_id' }, sql: "SELECT campus_id, expires_on, items FROM report_expiring WHERE kind IN ('staff_document','staff_contract')" },
+  library: { sources: ['report_library'], basis: 'now', dims: { campusId: 'campus_id' }, sql: 'SELECT campus_id, copies, on_loan, overdue FROM report_library' },
+  assets: { sources: ['report_assets'], basis: 'now', dims: { campusId: 'campus_id', status: 'status' }, sql: 'SELECT campus_id, status, assets FROM report_assets' },
+  stock: { sources: ['report_low_stock'], basis: 'now', dims: { campusId: 'campus_id' }, sql: 'SELECT campus_id, item_id FROM report_low_stock' },
+  maintenance: { sources: ['report_maintenance'], basis: 'now', dims: { campusId: 'campus_id', status: 'status' }, sql: 'SELECT campus_id, status, requests, overdue FROM report_maintenance' },
+  requisitions: { sources: ['report_requisitions'], basis: 'now', dims: { campusId: 'campus_id', departmentId: 'department_id', status: 'status' }, sql: 'SELECT campus_id, department_id, status, requisitions FROM report_requisitions' },
   orders: {
     sources: ['purchase_orders'], basis: 'period', fresh: 'SELECT max(created_at) FROM purchase_orders', dims: { status: 'status' }, sql: 'SELECT id, ordered_on AS on_date, status, total FROM purchase_orders',
   },

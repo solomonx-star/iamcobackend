@@ -2,8 +2,8 @@
 
 Node.js, Express 5 and PostgreSQL. PostgreSQL is the only database; uploaded files are stored in it too.
 
-**Working now:** accounts, scoped roles, approvals, audit trail, campuses, programmes, versioned curricula, intakes, admissions, student records, course registration, ID cards, legacy import, classes, subjects, timetables, rooms, attendance, course pages, assignments, quizzes, class discussion, lecturer workload, gradebooks and results, exam timetables, boards of examiners, appeals, transcripts and certificates, fees, payroll, student accounts, scholarships, refunds, payment verification, general accounting, themes, uploads, two-step sign-in, website content, enquiries, messages, helpdesk, personal data requests, internships, employers, alumni, qualification checks, policies, quality reviews, reports to regulators, dashboards and KPIs.
-**Not yet:** see [docs/NEXT_STEPS.md](docs/NEXT_STEPS.md). The tables are described in [docs/DATA_MODEL.md](docs/DATA_MODEL.md). Timetable, teaching and learning routes are in [docs/TEACHING_API.md](docs/TEACHING_API.md). Finance is in [docs/FINANCE.md](docs/FINANCE.md). Careers, alumni and quality are in [docs/CAREERS_AND_QUALITY.md](docs/CAREERS_AND_QUALITY.md). Dashboards are in [docs/REPORTING.md](docs/REPORTING.md), with every formula in [docs/KPIS.md](docs/KPIS.md).
+**Working now:** accounts, scoped roles, approvals, audit trail, campuses, programmes, versioned curricula, intakes, admissions, student records, course registration, ID cards, legacy import, classes, subjects, timetables, rooms, attendance, course pages, assignments, quizzes, class discussion, lecturer workload, gradebooks and results, exam timetables, boards of examiners, appeals, transcripts and certificates, fees, payroll, student accounts, scholarships, refunds, payment verification, general accounting, staff files, contracts, leave, onboarding and offboarding, performance reviews, library, assets, equipment booking, maintenance, stores, purchasing, themes, uploads, two-step sign-in, website content, enquiries, messages, helpdesk, personal data requests, internships, employers, alumni, qualification checks, policies, quality reviews, reports to regulators, dashboards and KPIs.
+**Not yet:** see [docs/NEXT_STEPS.md](docs/NEXT_STEPS.md). The tables are described in [docs/DATA_MODEL.md](docs/DATA_MODEL.md). Timetable, teaching and learning routes are in [docs/TEACHING_API.md](docs/TEACHING_API.md). Finance is in [docs/FINANCE.md](docs/FINANCE.md). Staff is in [docs/HR.md](docs/HR.md), and the library, assets, maintenance, stores and purchasing in [docs/RESOURCES.md](docs/RESOURCES.md). Careers, alumni and quality are in [docs/CAREERS_AND_QUALITY.md](docs/CAREERS_AND_QUALITY.md). Dashboards are in [docs/REPORTING.md](docs/REPORTING.md), with every formula in [docs/KPIS.md](docs/KPIS.md).
 **No real payment provider is connected.** Online payment works only with a simulated one.
 
 ## Run it
@@ -19,7 +19,7 @@ npm run dev
 
 Two System Owners are needed because every role grant must be approved by someone other than the person who asked for it. Each must set up two-step sign-in at first sign-in; until then their rights are withheld.
 
-Run `npm run jobs` every few minutes (cron). It sends queued email and group messages, follows up online payments and refunds, sends fee, work and quality reminders, expires offers, hands in quizzes whose time is up and applies retention periods.
+Run `npm run jobs` every few minutes (cron). It sends queued email and group messages, follows up online payments and refunds, sends fee, work and quality reminders, expires offers, hands in quizzes whose time is up, ends the access of staff who have left, warns before documents and licences expire, sends library reminders, opens planned maintenance and applies retention periods.
 
 Tests need an empty PostgreSQL database with "test" in its name. **The tests erase it.**
 
@@ -67,6 +67,8 @@ Everything is under `/api/v1` and takes `Authorization: Bearer <token>` unless m
 | Finance and payments | `/finance` and `/payments`: see [docs/FINANCE.md](docs/FINANCE.md). `POST /payments/callbacks/:provider` (public, signed) |
 | Careers, alumni and quality | `/careers` `/public/careers` (public) `/quality`: see [docs/CAREERS_AND_QUALITY.md](docs/CAREERS_AND_QUALITY.md) |
 | Dashboards and reports | `/reporting`: see [docs/REPORTING.md](docs/REPORTING.md) |
+| Staff (HR) | `/hr`: see [docs/HR.md](docs/HR.md). `GET /public/staff` (public) |
+| Library, assets, maintenance, stores, purchasing | `/library` `/assets` `/equipment` `/maintenance` `/incidents` `/stores` `/procurement`: see [docs/RESOURCES.md](docs/RESOURCES.md) |
 | Payroll | `/salary/` `pay-salary` (prepare) `salary-slips` `summary/:month` `lecturer/:id` `:id` `:id/mark-paid` |
 | Look and files | `/theme`; `GET /theme/active` (public); `/upload/` `profile-photo` `institute-logo` `assignment-file`; `GET /files/:id/:signature` (public, signed link) |
 
@@ -104,6 +106,8 @@ A student is billed once per class or fee structure. Send `termId` to bill the s
 | Removing two-step sign-in from an account | System Owner, Principal |
 | Payment that is not cash | Finance Manager, if someone else recorded it |
 | Fee schedules, credits, refunds, awards, journals, bills, vouchers, budgets | See [docs/FINANCE.md](docs/FINANCE.md#who-approves) |
+| Staff contracts, leave, public biographies | See [docs/HR.md](docs/HR.md#who-approves) |
+| Requisitions, stock corrections, asset disposal, library charges | See [docs/RESOURCES.md](docs/RESOURCES.md#who-approves) |
 | Paying a salary | Principal, Finance Manager, if someone else prepared it |
 
 Lecturers need no role for their own classes: being assigned to a class or subject, as lead, co-lecturer or assistant, is what lets them mark attendance, set work and grade it.

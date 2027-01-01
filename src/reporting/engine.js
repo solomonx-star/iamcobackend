@@ -16,7 +16,6 @@ const HIDDEN = {
   outside_your_role: 'Your role is limited to an area this figure cannot be narrowed to',
   too_few_people: 'Too few people to show without revealing who they are',
   no_data: 'Nothing to measure yet',
-  module_not_installed: 'The module that holds this information is not installed',
 };
 const hidden = (why, extra = {}) => ({ value: null, unavailable: why, message: HIDDEN[why], ...extra });
 
@@ -27,7 +26,6 @@ export const period = (f) => {
   return { from, to };
 };
 
-const installed = async (view) => (await db.raw('SELECT to_regclass(?) IS NOT NULL AS ok', [view])).rows[0].ok;
 // actor null is the system itself, for extracts a second person has approved.
 const scoped = (actor, area, dims) => !actor || actor.grants.some((g) => g.permissions.includes(`dashboards.${area}`) && SCOPES.every(([col, key]) => !g[col] || dims[key]));
 
@@ -36,7 +34,6 @@ const readSet = async (name, kpis, f, { actor, groupBy }) => {
   const set = DATASETS[name];
   const { area } = kpis[0];
   const all = (why, extra) => kpis.map((k) => [k.code, { groups: null, ...hidden(why, extra) }]);
-  if (set.needs && !(await installed(set.needs))) return all('module_not_installed');
   const unsupported = FILTERS.filter((x) => f[x] && !set.dims[x]);
   const byMonth = groupBy === 'month';
   if (groupBy && (byMonth ? set.basis !== 'period' : !set.dims[GROUPS[groupBy]])) unsupported.push(`groupBy ${groupBy}`);
