@@ -1,4 +1,5 @@
 // Templates, group messages, preferences and consent. Delivery itself is in notification.service.js.
+import { endAll } from '../sponsors/service.js';
 import db from '../config/db.js';
 import HttpError from '../utils/httpError.js';
 import { paginate, pick } from '../utils/rows.js';
@@ -251,5 +252,6 @@ export const consents = async (actor) => {
 };
 export const setConsent = (actor, { purpose, granted, details }) => db.transaction(async (trx) => {
   await trx('consent_records').insert({ purpose, person_id: actor.personId, granted, source: 'account settings', details: JSON.stringify(details ?? {}), recorded_by: actor.id });
+  if (purpose === 'sponsor_access' && !granted) await endAll(trx, actor);
   await audit(trx, actor, granted ? 'consent.given' : 'consent.withdrawn', 'person', actor.personId, { after: { purpose, details } });
 });

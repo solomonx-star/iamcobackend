@@ -3,7 +3,7 @@ import { check, optText, text } from './common.js';
 
 const email = () => body('email').isEmail().withMessage('Valid email required').bail().toLowerCase();
 // bcrypt ignores everything after 72 bytes, so longer passwords are refused.
-const password = () => body('password').isString().isLength({ min: 10 }).withMessage('Password must be at least 10 characters')
+export const password = () => body('password').isString().isLength({ min: 10 }).withMessage('Password must be at least 10 characters')
   .custom((v) => Buffer.byteLength(v) <= 72).withMessage('Password is too long');
 const code = () => body('code').matches(/^\d{6}$/).withMessage('Enter the 6-digit code');
 

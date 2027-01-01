@@ -87,6 +87,10 @@ export const notifyPerson = async (trx, personId, ...rest) => {
   if (user) await notify(trx, user.id, ...rest);
 };
 
+// By text message, to a number. Only used for codes.
+export const notifyPhone = (trx, userId, phone, template, subject, body) =>
+  queue(trx, { userId, address: phone, template, subject, body, category: 'security', channel: 'sms' });
+
 // For people without an account, such as enquirers.
 export const notifyAddress = (trx, address, template, subject, body, { category = 'service' } = {}) =>
   queue(trx, { address, template, subject, body, category });

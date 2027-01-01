@@ -3,6 +3,9 @@ import HttpError from '../utils/httpError.js';
 import { out, outAll } from '../utils/rows.js';
 import { audit } from '../services/audit.service.js';
 import * as s from '../services/messaging.service.js';
+import { isUsable } from '../finance/providers/index.js';
+import { similarityStatus } from '../services/similarity.service.js';
+import { videoStatus } from '../services/videoClass.service.js';
 import { channelStatus, readUnsubscribe, recordMarketingConsent } from '../services/notification.service.js';
 import { deliver } from './auth.controller.js';
 
@@ -17,6 +20,11 @@ export const setConsent = async (req, res) => { await s.setConsent(req.user, req
 
 export const log = async (req, res) => res.json(page(await s.deliveryLog(req.query)));
 export const retry = async (req, res) => { await s.retry(req.user, req.params.id); res.json({ message: 'The message will be sent again' }); deliver(); };
+// What outside services are connected. No keys or addresses.
+export const integrations = async (req, res) => res.json({ data: [
+  ...channelStatus().map(({ channel, ...r }) => ({ service: `messages_${channel}`, ...r, provider: null })), similarityStatus(), videoStatus(),
+  ...(await db('payment_providers').orderBy('code').select('code')).map(({ code }) => ({ service: 'payments', connected: isUsable(code), ready: isUsable(code), provider: code })),
+] });
 export const channels = async (req, res) => res.json({ data: channelStatus() });
 
 export const templates = async (req, res) => res.json({ data: outAll(await db('message_templates').orderBy('name')), variables: s.TEMPLATE_VARIABLES });

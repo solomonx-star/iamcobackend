@@ -103,7 +103,11 @@ const eraseAddress = async (trx, email) => {
   await trx('consent_records').where({ address: email }).del(); // without consent on record, nothing more is sent
 };
 
+const eraseSponsor = (trx, s) => trx('sponsor_access').where((q) => { q.whereRaw('false'); if (s.userId) q.orWhere({ user_id: s.userId }); if (s.email) q.orWhere({ email: s.email }); })
+  .update({ name: 'Erased', email: trx.raw("'erased-' || id || '@invalid'"), status: 'ended', code_hash: null, ended_at: trx.raw('coalesce(ended_at, now())') });
+
 const erase = async (trx, s) => {
+  await eraseSponsor(trx, s);
   const leads = await trx('leads').whereNull('erased_at').where((q) => { q.whereRaw('false'); if (s.leadId) q.orWhere({ id: s.leadId }); if (s.email) q.orWhere({ email: s.email }); }).pluck('id');
   for (const id of leads) await eraseLead(trx, id);
   if (!s.userId) return;
@@ -119,7 +123,7 @@ const erase = async (trx, s) => {
   await trx('persons').where({ id: s.personId }).update({ first_name: 'Erased', middle_name: null, last_name: 'Erased', date_of_birth: null, gender: null, nationality: null, national_id: null, email: null, phone: null, address: null, photo_file_id: null });
   await trx('user_mfa').where({ user_id: s.userId }).del();
   await trx('user_tokens').where({ user_id: s.userId }).del();
-  await trx('users').where({ id: s.userId }).update({ email: `erased-${s.userId}@invalid`, status: 'suspended', password_hash: 'erased' });
+  await trx('users').where({ id: s.userId }).update({ verified_phone: null, email: `erased-${s.userId}@invalid`, status: 'suspended', password_hash: 'erased' });
   await endSessions(trx, s.userId);
 };
 

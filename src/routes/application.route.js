@@ -4,6 +4,8 @@ import * as c from '../controllers/application.controller.js';
 import { registerStudent, linkPerson } from '../controllers/student.controller.js';
 import auth, { requirePermission as need } from '../middlewares/auth.js';
 import { upload } from '../middlewares/upload.js';
+import { BULK_ACTIONS } from '../services/applicationBulk.service.js';
+import { needAny } from '../utils/routeKit.js';
 import { bool, check, dateTime, ids, oneOf, optDate, optDateTime, optText, optUuid, text, uuid } from '../validators/common.js';
 
 const router = Router();
@@ -15,6 +17,15 @@ const review = need('applications.review');
 router.get('/', need('applications.read'), c.list);
 router.get('/stats', need('applications.read'), c.stats);
 router.get('/export', need('applications.export'), c.exportCsv);
+
+const when = (...actions) => (v, { req }) => actions.includes(req.body.action);
+router.post('/bulk', needAny('applications.review', 'applications.decide'), check(oneOf('action', Object.keys(BULK_ACTIONS)),
+  body('applicationIds').isArray({ min: 1, max: 100 }).withMessage('Choose 1 to 100 applications'), body('applicationIds.*').isUUID().withMessage('applicationIds must be valid ids'),
+  body('userId').if(when('assign')).isUUID().withMessage('userId must be a valid id'),
+  body('message').if(when('request_documents')).isString().trim().notEmpty().isLength({ max: 2000 }).withMessage('Say which documents are needed'),
+  // A conditional offer states its own conditions, so it is made one at a time.
+  body('decision').if(when('decision')).isIn(['offer', 'reject', 'waitlist', 'defer']).withMessage('decision must be one of: offer, reject, waitlist, defer'),
+  optText('note'), optDateTime('acceptBy')), c.bulk);
 
 // Applicant
 router.get('/mine', c.mine);
@@ -29,6 +40,7 @@ router.post('/:id/withdraw', id, check(text('reason')), c.withdraw);
 router.post('/:id/fee-waiver', id, check(text('reason')), c.waiver);
 router.post('/:id/offer/response', id, check(bool('accept')), c.respond);
 router.get('/:id/offer/letter', id, c.letter);
+router.get('/:id/offer/letter.pdf', id, c.letterPdf);
 
 // Admissions staff
 router.put('/:id/assignee', review, id, check(uuid('userId')), c.assign);

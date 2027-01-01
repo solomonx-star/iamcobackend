@@ -30,6 +30,7 @@ router.put('/consents/mine', auth, check(oneOf('purpose', ['sponsor_access', 'ph
 
 router.get('/notifications', auth, global('messages.read'), c.log);
 router.get('/notifications/channels', auth, need('messages.read'), c.channels);
+router.get('/integrations', auth, need('messages.read'), c.integrations);
 router.post('/notifications/:id/retry', auth, global('messages.read'), ids('id'), c.retry);
 
 const staff = (req, res, next) => (req.user.grants.length ? next() : res.status(403).json({ message: 'Access denied' }));

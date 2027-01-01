@@ -6,7 +6,7 @@ import db from '../config/db.js';
 import HttpError from '../utils/httpError.js';
 import { audit } from './audit.service.js';
 import { loadGrants } from './access.service.js';
-import { notify } from './notification.service.js';
+import { channelReady, notify, notifyPhone } from './notification.service.js';
 
 const MAX_FAILED_LOGINS = 5;
 const LOCK_MINUTES = 15;
@@ -36,6 +36,7 @@ export const userView = async (userId, conn = db, { mfa } = {}) => {
     approved: u.status !== 'pending',
     isActive: u.status === 'active',
     emailVerified: Boolean(u.email_verified_at),
+    phoneVerified: Boolean(u.phone && u.phone === u.verified_phone),
     mustChangePassword: u.must_change_password,
     institute: institution && { _id: institution.id, name: institution.name, logo: institution.logo, onboardingCompleted: true },
     roles: [...new Set(grants.map((g) => g.role_code))],
@@ -97,6 +98,32 @@ export const verifyEmail = async (actor, code) => {
     if (!(await useCode(trx, actor.id, 'verify_email', code))) return false;
     await trx('users').where({ id: actor.id }).update({ email_verified_at: trx.fn.now() });
     await audit(trx, actor, 'user.email_verified', 'user', actor.id);
+    return true;
+  }));
+};
+
+// ---- Mobile number. Works once an SMS provider is registered in notification.service.js ----
+
+const phoneOf = async (conn, actor) => (await conn('persons').where({ id: actor.personId }).first('phone'))?.phone;
+export const sendPhoneCode = (actor) => db.transaction(async (trx) => {
+  if (!channelReady('sms')) throw new HttpError(409, 'Text messages are not available yet. Verify your email address instead');
+  await trx('users').where({ id: actor.id }).forUpdate().first('id');
+  const phone = await phoneOf(trx, actor);
+  if (!phone) throw new HttpError(409, 'Add a mobile number to your profile first');
+  // Each text costs money, so there is a limit for each account as well as for each address.
+  const { n } = await trx('user_tokens').where({ user_id: actor.id, purpose: 'verify_phone' }).where('created_at', '>', trx.raw("now() - interval '1 day'")).count({ n: '*' }).first();
+  if (n >= 5) throw new HttpError(429, 'You have asked for several codes today. Try again tomorrow');
+  const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
+  await trx('user_tokens').where({ user_id: actor.id, purpose: 'verify_phone' }).whereNull('used_at').update({ used_at: trx.fn.now() });
+  await trx('user_tokens').insert({ user_id: actor.id, purpose: 'verify_phone', token_hash: hashCode(actor.id, `${phone}:${code}`), expires_at: new Date(Date.now() + 10 * 60_000) });
+  await notifyPhone(trx, actor.id, phone, 'verify_phone', 'Your code', `${code} is your I AM Community College code. It works for 10 minutes. Do not share it.`);
+});
+export const verifyPhone = async (actor, code) => {
+  failIfWrong(await db.transaction(async (trx) => {
+    const phone = await phoneOf(trx, actor);
+    if (!phone || !(await useCode(trx, actor.id, 'verify_phone', `${phone}:${code}`))) return false; // the code belongs to the number it was sent to
+    await trx('users').where({ id: actor.id }).update({ verified_phone: phone });
+    await audit(trx, actor, 'user.phone_verified', 'user', actor.id);
     return true;
   }));
 };

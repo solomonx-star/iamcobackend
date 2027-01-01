@@ -30,6 +30,7 @@ router.post('/sessions/series/:seriesId/cancel', ids('seriesId'), v.seriesCancel
 router.get('/sessions/:id', ids('id'), handle((u, r) => t.getSession(u, r.params.id)));
 router.patch('/sessions/:id', ids('id'), v.sessionUpdate, handle((u, r) => t.updateSession(u, r.params.id, r.body), { notifies: true }));
 router.post('/sessions/:id/cancel', ids('id'), v.reason, handle((u, r) => t.cancelSession(u, r.params.id, r.body.reason), { notifies: true }));
+router.post('/sessions/:id/meeting', ids('id'), handle((u, r) => t.makeMeeting(u, r.params.id), { ...created, notifies: true }));
 router.post('/sessions/:id/join', ids('id'), handle((u, r) => t.joinSession(u, r.params.id)));
 router.put('/sessions/:id/delivery', ids('id'), v.delivery, handle((u, r) => t.recordDelivery(u, r.params.id, r.body)));
 router.get('/sessions/:id/register', ids('id'), handle((u, r) => sessionRegister(u, r.params.id)));

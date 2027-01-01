@@ -20,6 +20,8 @@ router.get('/me', auth, c.getMe);
 router.post('/register', credentialLimiter, registerRules, c.register);
 router.post('/verify-email', credentialLimiter, auth, codeRules, c.verifyEmail);
 router.post('/resend-code', credentialLimiter, auth, c.resendCode);
+router.post('/phone/send-code', credentialLimiter, auth, c.sendPhoneCode);
+router.post('/phone/verify', credentialLimiter, auth, codeRules, c.verifyPhone);
 router.post('/forgot-password', credentialLimiter, emailRules, c.forgotPassword);
 router.post('/reset-password', credentialLimiter, resetRules, c.resetPassword);
 

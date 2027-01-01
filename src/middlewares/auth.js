@@ -35,6 +35,7 @@ const auth = async (req, res, next) => {
     email: user.email,
     role: user.portal_role,
     emailVerified: Boolean(user.email_verified_at),
+    verifiedPhone: user.verified_phone,
     mfa: payload.mfa === true,
     grants: await loadGrants(user.id, db, { mfa: payload.mfa === true }),
     ip: req.ip,

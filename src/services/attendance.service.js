@@ -172,6 +172,10 @@ export const studentAttendance = async (actor, studentId) => {
     const checks = await Promise.all(classes.map(async (c) => can(actor, 'classes.read', scopeOfClass(c)) || teaches(db, actor, c)));
     if (!can(actor, 'classes.read') && !checks.some(Boolean)) throw new HttpError(403, 'Access denied');
   }
+  return studentAttendanceOf(studentId);
+};
+// No access check: for callers that made their own.
+export const studentAttendanceOf = async (studentId) => {
   const r = await records().where('a.student_id', studentId).select(db.raw(COUNTS)).first();
   return { ...r, percentage: percent(r) };
 };

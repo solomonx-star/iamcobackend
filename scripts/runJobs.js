@@ -17,6 +17,7 @@ import { applyRetention } from '../src/services/privacy.service.js';
 import { sendWorkReminders } from '../src/services/progress.service.js';
 import { closeOverdueAttempts } from '../src/services/quiz.service.js';
 import { sendExpiryAlerts } from '../src/services/reminder.service.js';
+import { runSimilarityChecks } from '../src/services/similarity.service.js';
 import { remindOverdue } from '../src/services/support.service.js';
 
 const jobs = {
@@ -24,6 +25,7 @@ const jobs = {
   'quiz attempts closed': closeOverdueAttempts, 'work reminders': sendWorkReminders, 'unfinished uploads dropped': dropStaleUploads,
   'offers expired': expireAllOffers, 'follow-up reminders': remindFollowUps, 'overdue requests': remindOverdue, 'records past retention': applyRetention, 'quality reminders': sendQualityReminders,
   'access of leavers ended': endDueAccess, 'expiry alerts': sendExpiryAlerts, 'library holds ended': expireHolds, 'library reminders': remindBorrowers, 'planned maintenance': planScheduledWork,
+  'similarity checks': runSimilarityChecks,
   'group messages released': releaseBroadcasts, 'messages processed': () => sendQueued(500),
 };
 // One failing job must not stop the rest.

@@ -6,6 +6,7 @@ import { assertCan, can, scopeQuery } from './access.service.js';
 import { audit } from './audit.service.js';
 import { assertLecturer } from './people.service.js';
 import { getSetting } from './settings.service.js';
+import { createMeeting } from './videoClass.service.js';
 import {
   SUBJECT_SCOPE, TIME_ZONE, enterAsLearner, loadSubject, localDate, personName, scopeOfSubject, teachesSubject, tellLearners, tellTeachers, tellUser, when,
 } from './subjectAccess.service.js';
@@ -296,6 +297,7 @@ export const updateSession = (actor, id, b) => db.transaction(async (trx) => {
   const stop = light && !patch.meeting_link ? [] : blocking(conflicts, b.overrideReason ?? (light ? s.override_reason : null));
   if (stop.length) refuse(stop);
   if (conflicts.length && b.overrideReason) patch.override_reason = b.overrideReason;
+  if ('meeting_link' in patch) Object.assign(patch, { meeting_provider: null, meeting_reference: null }); // set again by makeMeeting
   if (Object.keys(patch).length) await trx('class_sessions').where({ id }).update(patch);
   if (b.equipment) {
     await trx('session_equipment').where({ session_id: id }).del();
@@ -343,6 +345,19 @@ export const cancelSeries = (actor, seriesId, { from, reason }) => db.transactio
   await tellTeachers(trx, subject.id, ...note);
   return { cancelled: list.length };
 });
+
+// Makes the online class at the connected video service and saves its link on the session.
+export const makeMeeting = async (actor, id) => {
+  const s = await sessionQuery().where('x.id', id).first();
+  if (!s) throw new HttpError(404, 'Session not found');
+  if (s.lecturer_id !== actor.id && !can(actor, 'timetable.manage', scopeOfSubject(await loadSubject(db, s.subject_id)))) throw new HttpError(403, 'Access denied');
+  if (s.status !== 'scheduled') throw new HttpError(409, `This session is already ${s.status}`);
+  if (s.meeting_link) throw new HttpError(409, 'This session already has a class link. Clear it first');
+  const m = await createMeeting({ sessionId: id, title: s.title ?? s.subject_name, startsAt: s.starts_at, endsAt: s.ends_at });
+  const after = await updateSession(actor, id, { meetingLink: m.link });
+  await db('class_sessions').where({ id, meeting_link: m.link }).update({ meeting_provider: m.provider, meeting_reference: m.reference });
+  return after;
+};
 
 // ---- Reading ----
 

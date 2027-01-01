@@ -36,6 +36,15 @@ export const resendCode = async (req, res) => {
   res.json({ message: 'If your email still needs verifying, a new code is on its way' });
   deliver();
 };
+export const sendPhoneCode = async (req, res) => {
+  await users.sendPhoneCode(req.user);
+  res.json({ message: 'A code is on its way to your phone' });
+  deliver();
+};
+export const verifyPhone = async (req, res) => {
+  await users.verifyPhone(req.user, req.body.code);
+  res.json({ message: 'Mobile number verified' });
+};
 export const forgotPassword = async (req, res) => {
   await users.requestReset(req.body.email);
   res.json({ message: 'If that email has an account, a code is on its way' });

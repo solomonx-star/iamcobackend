@@ -3,6 +3,9 @@ import { out, outAll, toCsv } from '../utils/rows.js';
 import * as s from '../services/application.service.js';
 import { audit } from '../services/audit.service.js';
 import { sendFile } from '../services/file.service.js';
+import { runBulk } from '../services/applicationBulk.service.js';
+import { offerLetterPdf } from '../finance/pdf.js';
+import { sendBuffer } from '../utils/reply.js';
 import { deliver } from './auth.controller.js';
 
 const full = async (req, id) => {
@@ -29,6 +32,14 @@ export const withdraw = does((u, id, req) => s.withdrawApplication(u, id, req.bo
 export const waiver = async (req, res) => res.status(202).json({ message: 'Sent for approval', data: out(await s.requestWaiver(req.user, req.params.id, req.body.reason)) });
 export const respond = does((u, id, req) => s.respondToOffer(u, id, req.body.accept));
 export const letter = async (req, res) => res.json({ data: await s.offerLetter(req.user, req.params.id) });
+export const letterPdf = async (req, res) => {
+  const l = await s.offerLetter(req.user, req.params.id);
+  sendBuffer(res, `offer-${l.letterNumber}.pdf`, 'application/pdf', await offerLetterPdf(l));
+};
+export const bulk = async (req, res) => {
+  res.json({ data: await runBulk(req.user, req.body) });
+  deliver();
+};
 
 export const list = async (req, res) => {
   const page = await s.pageApplications(req.user, req.query);

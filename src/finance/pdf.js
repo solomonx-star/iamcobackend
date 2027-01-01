@@ -108,6 +108,17 @@ export const awardLetterPdf = (w) => render({
     ['Award', w.award_type === 'percentage' ? `${w.award_value}% of the covered fees` : `Up to ${sle(w.award_value)}`], ['Covers', w.covered_fee_types.length ? w.covered_fee_types.join(', ').replaceAll('_', ' ') : 'All fees']],
   sections: w.renewal_conditions ? [{ heading: 'Renewal conditions', text: w.renewal_conditions }] : [], notes: [w.notice],
 });
+const MODES = { in_person: 'In person', online: 'Online', blended: 'Blended', practical: 'Practical' };
+// States only what the decision recorded. Add the College's own terms through its website and forms, not here.
+export const offerLetterPdf = (o) => render({
+  title: `${o.type === 'conditional' ? 'Conditional offer' : 'Offer'} of admission ${o.letterNumber}`,
+  details: [['To', o.applicant], ['Application', o.reference], ['Date', day(o.issuedAt)], ['Programme', o.programme], ['Campus', o.campus], ['Intake', o.intake], ['Starts on', o.startsOn && day(o.startsOn)], ['Delivery', MODES[o.deliveryMode]], ['Accept by', day(o.acceptBy)]],
+  sections: [
+    { text: `Dear ${o.applicant},\n\nWe are pleased to ${o.type === 'conditional' ? 'make you a conditional offer of' : 'offer you'} a place on ${o.programme} at ${o.institution.name}. Sign in to your account to accept or decline by ${day(o.acceptBy)}.` },
+    ...(o.conditions ? [{ heading: o.conditionsMet ? 'Conditions (met)' : 'Conditions of this offer', text: o.conditions }] : []),
+  ],
+  notes: ['This letter was made by the College\'s system and carries no signature. The College can confirm it by the letter number above.'],
+});
 export const payslipPdf = (s) => render({
   title: `Payslip ${s.salary_month}`,
   banner: s.status === 'paid' ? null : 'NOT YET PAID',

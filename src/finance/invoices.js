@@ -276,8 +276,12 @@ const person = (studentId, conn = db) => conn('students as s').join('persons as 
 
 const assertReader = async (actor, studentId) => { if (!(await isOwnStudent(db, actor, studentId))) await assertStudent(db, actor, 'fees.read', studentId); };
 
-export const statement = async (actor, studentId, { from, to } = {}) => {
+export const statement = async (actor, studentId, filters) => {
   await assertReader(actor, studentId);
+  return statementOf(studentId, filters);
+};
+// No access check: for callers that made their own.
+export const statementOf = async (studentId, { from, to } = {}) => {
   const rows = (await entries(studentId)).rows;
   let balance = 0;
   const all = rows.map((r) => {
@@ -292,6 +296,9 @@ export const statement = async (actor, studentId, { from, to } = {}) => {
 
 export const accountSummary = async (actor, studentId) => {
   await assertReader(actor, studentId);
+  return accountSummaryOf(studentId);
+};
+export const accountSummaryOf = async (studentId) => {
   const [student, sums, available, instalments, holds] = await Promise.all([
     person(studentId),
     db('invoice_balances').where({ student_id: studentId }).select(db.raw('coalesce(sum(total_amount),0) billed, coalesce(sum(paid),0) paid, coalesce(sum(credited),0) credited, coalesce(sum(balance),0) outstanding')).first(),
