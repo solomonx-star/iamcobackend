@@ -27,7 +27,7 @@ const gradebooks = (conn = db) => subjects(conn).join('gradebooks as g', 'g.subj
 export const scopeOf = (g) => ({ campusId: g.campus_id, departmentId: g.department_id, programmeId: g.programme_id, cohortId: g.cohort_id });
 const teaches = async (conn, actor, g) => g.marker_id === actor.id || g.lecturer_id === actor.id
   || Boolean(await conn('teaching_allocations').where({ subject_id: g.subject_id, lecturer_id: actor.id }).whereNull('ended_at').first('id'));
-const canMark = async (conn, actor, g) => can(actor, 'results.enter', scopeOf(g)) || teaches(conn, actor, g);
+export const canMark = async (conn, actor, g) => can(actor, 'results.enter', scopeOf(g)) || teaches(conn, actor, g);
 const READERS = ['classes.read', 'results.enter', 'results.moderate', 'results.approve', 'results.publish', 'assessments.manage'];
 const canRead = async (conn, actor, g) => READERS.some((p) => can(actor, p, scopeOf(g))) || g.class_lecturer_id === actor.id || teaches(conn, actor, g);
 

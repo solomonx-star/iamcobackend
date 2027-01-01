@@ -1,3 +1,4 @@
+import { isUtf8 } from 'buffer';
 import { createHash, createHmac, timingSafeEqual } from 'crypto';
 import HttpError from '../utils/httpError.js';
 
@@ -6,16 +7,24 @@ const TYPES = [
   ['image/jpeg', (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff],
   ['image/png', (b) => b.subarray(0, 8).toString('hex') === '89504e470d0a1a0a'],
 ];
+// Extra types for course material: video, sound and plain text such as CSV datasets.
+const LEARNING_TYPES = [
+  ['video/mp4', (b) => b.subarray(4, 8).toString('latin1') === 'ftyp'],
+  ['audio/mpeg', (b) => b.subarray(0, 3).toString('latin1') === 'ID3' || (b[0] === 0xff && (b[1] & 0xe0) === 0xe0 && b[1] !== 0xd8)],
+  ['text/plain', (b) => !b.includes(0) && isUtf8(b)],
+];
 
 // The type is read from the content. The browser's claim and the file extension are ignored.
 // Files live in PostgreSQL: they survive redeploys on hosts without a disk and are covered by
 // the same backup. Only this file changes if they later move to S3-compatible storage.
-export const saveFile = async (trx, file, userId, { imagesOnly = false, office = false } = {}) => {
+export const saveFile = async (trx, file, userId, { imagesOnly = false, office = false, learning = false } = {}) => {
   if (!file?.buffer?.length) throw new HttpError(400, 'A file is required');
   const isZip = file.buffer.subarray(0, 4).toString('hex') === '504b0304'; // also .docx, .xlsx and .pptx
-  const mime = TYPES.find(([, test]) => test(file.buffer))?.[0] ?? (office && isZip ? 'application/zip' : undefined);
+  const mime = TYPES.find(([, test]) => test(file.buffer))?.[0] ?? ((office || learning) && isZip ? 'application/zip' : undefined)
+    ?? (learning ? LEARNING_TYPES.find(([, test]) => test(file.buffer))?.[0] : undefined);
   if (!mime || (imagesOnly && !mime.startsWith('image/'))) {
-    throw new HttpError(400, imagesOnly ? 'Only JPG and PNG images are accepted' : `Only PDF, JPG${office ? ', PNG, Word, Excel, PowerPoint and ZIP' : ' and PNG'} files are accepted`);
+    throw new HttpError(400, imagesOnly ? 'Only JPG and PNG images are accepted' : learning ? 'Only PDF, pictures, Office files, ZIP, MP4, MP3 and plain text or CSV are accepted'
+      : `Only PDF, JPG${office ? ', PNG, Word, Excel, PowerPoint and ZIP' : ' and PNG'} files are accepted`);
   }
   const [row] = await trx('files').insert({
     file_name: file.originalname.replace(/[^\w.\- ]/g, '_').slice(-150),

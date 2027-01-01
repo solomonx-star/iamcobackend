@@ -97,6 +97,39 @@ The template's paths still work. `/admin/result/assign-marks` starts a one-compo
 
 Problems checked: no candidates, no seat, no invigilator, and students or invigilators in two places at once, counting extra time. A student below `attendance.exam_threshold` starts as not eligible, and staff can override that with a note. Exams at exactly the same hours can share a room while seats last.
 
+### Online exams
+
+An exam can be sat online when it has a paper. The order is: appoint setters, write questions, build the paper, submit it, have someone else approve it, sit it, mark it, then sync the gradebook.
+
+Secrecy: only a bank's current setters can read its questions. Everyone else gets `404`, including subject lecturers and the staff who appointed the setters. A moderator can read a paper once it is submitted, unless they have ever been a setter of a bank it uses. Every reading is audited, and the audit trail never holds question text.
+
+| Method and path | Who | What |
+|---|---|---|
+| `GET /exam-banks?subjectId=` | Setters, `exam_papers.manage` | Banks, setters, question count, `canReadQuestions` |
+| `POST /exam-banks` `{ subjectId, title, setterIds }` | `exam_papers.manage` | Setters must be active staff who do not study the subject |
+| `PUT /exam-banks/:id/setters` `{ userIds }` | `exam_papers.manage` | Replaces the list |
+| `GET, POST /exam-banks/:id/questions` | Setters | Same question format as class banks in [TEACHING_API.md](TEACHING_API.md). Filters: `topic` `type` `difficulty` `learningOutcome` |
+| `PATCH, DELETE /exam-questions/:id`, `GET /exam-questions/:id/history` | Setters | Each change keeps the old version. `409` while the question is on a submitted or approved paper |
+| `POST /exam-banks/:id/open-to-class` | `exam_papers.manage` | After every exam that uses it is over, gives the whole bank to the subject's lecturers. Cannot be undone |
+| `POST /exams/:id/paper`, `PATCH /exam-papers/:id` | Setters, `exam_papers.manage` | `instructions` `timeLimitMinutes` `questionsPerAttempt` (random draw) `shuffleQuestions` `shuffleOptions` `needsOriginality` `attendanceRequired` (default true). `GET /exams/:id` gives `paperId` and `paperStatus` |
+| `GET /exam-papers/:id` | Setters, moderators, `exam_papers.manage` | `questions` is present only when `canReadQuestions` is true |
+| `PUT /exam-papers/:id/questions` `{ questions: [{ questionId, marks? }] }` | Setters | In this order. Replaces the previous list |
+| `POST /exam-papers/:id/submit` | Setters | The exam needs a `componentId` and must not have started |
+| `POST /exam-papers/:id/moderation` `{ accept, note }` | `exam_papers.moderate` | Approves, or returns it to draft |
+| `POST /exam-papers/:id/withdraw` `{ reason }` | `exam_papers.manage`; setters before approval | Back to draft, before the exam starts |
+| `POST /exam-papers/:id/extra-time` `{ minutes, reason, studentIds?, reopen? }` | `exams.manage` | Without `studentIds`, everyone gets the time. `reopen: true` opens handed-in attempts again for that many minutes, until marking starts |
+| `GET /exam-papers/:id/scripts` | `exams.read`, `exams.manage`, invigilators (own room), markers | Live progress for staff. Markers get script numbers without names, once the exam is over |
+| `GET /exam-scripts/:id`, `GET /exam-scripts/:id/files/:fileId` | Markers | Answers, and files handed in |
+| `PUT /exam-scripts/:id/marks` `{ marks: [{ questionId, score, feedback? }], feedback? }` | Markers | Written answers need a mark. Automatic marks can be corrected. Closed once the gradebook is submitted |
+| `GET /exam-scripts/:id/log` | `exams.read`, `exams.manage` | Start, resume, each save, hand-in, added time and marking, with time, address and device |
+| `POST /exam-scripts/:id/events` `{ events: [{ event, at? }] }` | The student | `left_page` `returned` `connection_lost` `connection_restored`. Hints from the device, not proof |
+
+**Student screen.** `GET /exams/mine` has `online` once the paper is approved: `{ quizId, instructions, timeLimitMinutes, attendanceRequired, originalityStatement, attempt }`. Then use the quiz calls in [TEACHING_API.md](TEACHING_API.md): `POST /learning/quizzes/:quizId/attempts` to start or resume, `PUT /learning/attempts/:id/answers` to save, `POST /learning/attempts/:id/submit`. The attempt id is also the script id here. Starting is refused outside exam time, for a student not cleared to sit, and until the invigilator records them as present (unless `attendanceRequired` is false). Changing the exam's hours or a student's `extraMinutes` needs no change to the paper.
+
+**Marks.** An approved paper is linked to its component in the assessment plan. Students see nothing until the gradebook is moderated, approved and released. Keep the `exam` entry in `sources` when saving the plan.
+
+Every exam on the timetable needs a room, including one sat online. Device lockdown, cameras and identity checks are not part of this.
+
 ## 4. Board of Examiners and progress
 
 | Method and path | Who | What |
@@ -151,4 +184,4 @@ The public check never shows marks. An unknown or revoked token gives only `vali
 
 ## Not included
 
-Question banks, class quizzes and online tests belong to the teaching module. Exam room bookings end when the paper ends, so allow for extra time when booking.
+Class question banks and quizzes belong to the teaching module. Exam room bookings end when the paper ends, so allow for extra time when booking.

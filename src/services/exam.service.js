@@ -8,6 +8,7 @@ import { loadGradebook, scopeOf } from './gradebook.service.js';
 import { markSource } from './markSource.service.js';
 import { notifyPerson } from './notification.service.js';
 import { ownStudent } from './people.service.js';
+import { assertNotStarted, moveDeadlines, myOnlineExams } from './examPaper.service.js';
 import { getSetting } from './settings.service.js';
 
 const nameSql = "p.first_name || ' ' || p.last_name";
@@ -28,8 +29,8 @@ export const createPeriod = (actor, b) => db.transaction(async (trx) => {
 export const listPeriods = async () => outAll(await db('exam_periods').orderBy('created_at', 'desc'));
 
 const examQuery = (conn = db) => conn('exams as x').join('exam_periods as ep', 'ep.id', 'x.period_id').join('gradebooks as g', 'g.id', 'x.gradebook_id')
-  .join('subjects as s', 's.id', 'g.subject_id').join('class_groups as c', 'c.id', 'g.class_id')
-  .select('x.*', 'ep.status as period_status', 'ep.name as period_name', 'g.subject_id', 's.name as subject_name', 's.code as subject_code', 'c.name as class_name', 'g.kind as gradebook_kind').orderBy('x.starts_at');
+  .join('subjects as s', 's.id', 'g.subject_id').join('class_groups as c', 'c.id', 'g.class_id').leftJoin('exam_papers as pp', 'pp.exam_id', 'x.id')
+  .select('x.*', 'ep.status as period_status', 'ep.name as period_name', 'g.subject_id', 's.name as subject_name', 's.code as subject_code', 'c.name as class_name', 'g.kind as gradebook_kind', 'pp.id as paper_id', 'pp.status as paper_status').orderBy('x.starts_at');
 const loadExam = async (trx, id) => {
   await trx('exams').where({ id }).forUpdate().first('id');
   const x = await examQuery(trx).where('x.id', id).first();
@@ -69,6 +70,7 @@ export const updateExam = (actor, id, b) => db.transaction(async (trx) => {
   const x = await manage(trx, actor, id);
   const patch = pick(b, ['title', 'startsAt', 'endsAt', 'instructions', 'componentId']);
   if (!Object.keys(patch).length) throw new HttpError(400, 'Nothing to update');
+  await assertNotStarted(trx, x, patch);
   await trx('exams').where({ id }).update(patch);
   if (patch.starts_at || patch.ends_at) {
     const sittings = await trx('exam_sittings as s').join('room_bookings as rb', 'rb.id', 's.booking_id').where('s.exam_id', id).select('s.id', 's.capacity', 'rb.room_id');
@@ -210,6 +212,7 @@ export const updateCandidate = (actor, id, studentId, b) => db.transaction(async
     if (!own && (await takenSeats(trx, s.booking_id)).includes(patch.seat)) throw new HttpError(409, 'That seat is taken');
   }
   await trx('exam_candidates').where({ exam_id: id, student_id: studentId }).update(patch);
+  if (patch.extra_minutes !== undefined) await moveDeadlines(trx, actor, x, [studentId], patch.extra_minutes - before.extra_minutes);
   await audit(trx, actor, 'exam.candidate_updated', 'exam', id, { before: { studentId, ...out(before) }, after: { studentId, ...b } });
   if (x.period_status === 'published') {
     const { person_id: personId } = await trx('students').where({ id: studentId }).first('person_id');
@@ -300,12 +303,13 @@ export const myExams = async (actor) => {
   const rows = await examQuery().join('exam_candidates as k', 'k.exam_id', 'x.id').where({ 'k.student_id': student.id, 'ep.status': 'published' })
     .select('k.sitting_id', 'k.seat', 'k.eligible', 'k.eligibility_note', 'k.arrangements', 'k.extra_minutes', 'k.attendance');
   const rooms = await roomsOf(db, rows.map((r) => r.id));
+  const online = await myOnlineExams(student.id);
   return rows.map((r) => {
     const room = rooms.find((s) => s.id === r.sitting_id);
     return {
       id: r.id, title: r.title, period: r.period_name, subject: r.subject_name, subjectCode: r.subject_code, startsAt: r.starts_at, endsAt: new Date(r.ends_at.getTime() + r.extra_minutes * 60_000),
       status: r.status, instructions: r.instructions, room: room?.room ?? null, campus: room?.campus ?? null, seat: r.seat, eligible: r.eligible, eligibilityNote: r.eligible ? null : r.eligibility_note,
-      arrangements: r.arrangements, attendance: r.attendance,
+      arrangements: r.arrangements, attendance: r.attendance, online: online.get(r.id) ?? null,
     };
   });
 };
