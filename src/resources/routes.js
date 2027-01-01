@@ -1,0 +1,167 @@
+// Library, assets, equipment, maintenance, stores and purchasing. Every path is described in docs/RESOURCES.md.
+import { Router } from 'express';
+import auth, { requireGlobalPermission as global, requirePermission as need } from '../middlewares/auth.js';
+import { upload } from '../middlewares/upload.js';
+import { csv, done, file, made, needAny, ok, waits, withFile } from '../utils/routeKit.js';
+import { ids } from '../validators/common.js';
+import * as assets from './assets.js';
+import * as eq from './equipment.js';
+import * as lib from './library.js';
+import * as mt from './maintenance.js';
+import * as buy from './procurement.js';
+import * as r from './rules.js';
+import * as stock from './stock.js';
+import * as takes from './stocktakes.js';
+
+const id = ids('id');
+const seen = r.filters(['campusId', 'departmentId', 'roomId', 'custodianId', 'equipmentId', 'supplierId', 'assetId', 'itemId'], ['from', 'to'], ['status', 'kind', 'search', 'category', 'condition', 'priority', 'severity', 'available', 'overdue', 'low', 'all', 'toOrder']);
+const area = () => { const a = Router(); a.use(auth); return a; };
+const stocktakes = (router, name, manage, read) => {
+  router.get('/stocktakes', need(read), ok((u) => takes.listStocktakes(u, name)));
+  router.post('/stocktakes', need(manage), r.campus, made((u, q) => takes.startStocktake(u, name, q.body)));
+  router.get('/stocktakes/:id', need(read), id, ok((u, q) => takes.getStocktake(u, name, q.params.id)));
+  router.post('/stocktakes/:id/scans', need(manage), id, r.scans, ok((u, q) => takes.scan(u, name, q.params.id, q.body.scans)));
+  router.post('/stocktakes/:id/close', need(manage), id, r.closeStocktake, ok((u, q) => takes.closeStocktake(u, name, q.params.id, q.body ?? {})));
+};
+
+// ---- Library ----
+export const library = area();
+const desk = need('library.manage');
+const catalogue = global('library.manage');
+library.get('/items', seen, ok((u, q) => lib.searchCatalogue(q.query)));
+library.post('/items', desk, r.item(true), made((u, q) => lib.saveItem(u, null, q.body)));
+library.get('/items/:id', id, ok((u, q) => lib.getItem(u, q.params.id)));
+library.patch('/items/:id', desk, id, r.item(false), ok((u, q) => lib.saveItem(u, q.params.id, q.body)));
+library.post('/items/:id/withdraw', catalogue, id, done((u, q) => lib.withdrawItem(u, q.params.id)));
+library.post('/items/:id/copies', desk, id, r.copies, made((u, q) => lib.addCopies(u, q.params.id, q.body.copies)));
+library.post('/items/:id/reservations', id, r.reservation, made((u, q) => lib.reserve(u, q.params.id, q.body)));
+library.patch('/copies/:id', desk, id, r.copy, ok((u, q) => lib.updateCopy(u, q.params.id, q.body)));
+library.get('/me', ok((u) => lib.myLibrary(u)));
+library.get('/borrowers', desk, seen, ok((u, q) => lib.findBorrowers(q.query)));
+library.get('/borrowers/:id', desk, id, ok((u, q) => lib.borrowerAccount(q.params.id)));
+library.get('/loans', need('library.read'), seen, ok((u, q) => lib.listLoans(u, q.query)));
+library.post('/loans', desk, r.issue, made((u, q) => lib.issueLoan(u, q.body)));
+library.post('/loans/return', desk, r.returned, ok((u, q) => lib.returnByBarcode(u, q.body)));
+library.post('/loans/:id/renew', id, ok((u, q) => lib.renewLoan(u, q.params.id)));
+library.post('/loans/:id/close', desk, id, r.closeLoan, ok((u, q) => lib.closeLoan(u, q.params.id, q.body)));
+library.get('/reservations', need('library.read'), seen, ok((u, q) => lib.listReservations(u, q.query)));
+library.post('/reservations/:id/cancel', id, done((u, q) => lib.cancelReservation(u, q.params.id)));
+library.get('/charges', needAny('library.read', 'fees.manage'), seen, ok((u, q) => lib.listCharges(u, q.query)));
+library.post('/charges/:id/bill', need('fees.manage'), id, ok((u, q) => lib.billCharge(u, q.params.id)));
+library.post('/charges/:id/waiver', desk, id, r.reason, waits((u, q) => lib.requestWaiver(u, q.params.id, q.body.reason)));
+library.get('/digital', seen, ok((u, q) => lib.listDigital(u, q.query)));
+library.post('/digital', catalogue, withFile, r.digital(true), made((u, q) => lib.saveDigital(u, null, q.body, q.file)));
+library.patch('/digital/:id', catalogue, id, withFile, r.digital(false), ok((u, q) => lib.saveDigital(u, q.params.id, q.body, q.file)));
+library.post('/digital/:id/open', id, ok(async (u, q) => { const d = await lib.openDigital(u, q.params.id); return { title: d.title, url: d.url, is_file: Boolean(d.file_id), licence: d.licence, licence_note: d.licence_note }; }));
+library.get('/digital/:id/file', id, file((u, q) => lib.digitalFile(u, q.params.id)));
+library.post('/digital/:id/withdraw', catalogue, id, done((u, q) => lib.withdrawDigital(u, q.params.id)));
+library.delete('/digital/:id/users/:userId', catalogue, ids('id', 'userId'), done((u, q) => lib.freeDigitalPlace(u, q.params.id, q.params.userId)));
+library.get('/report', need('library.read'), ok((u) => lib.libraryReport(u)));
+stocktakes(library, 'library', 'library.manage', 'library.read');
+
+// ---- Assets and equipment ----
+export const assetRouter = area();
+const keeper = need('assets.manage');
+assetRouter.get('/', need('assets.read'), seen, ok((u, q) => assets.listAssets(u, q.query)));
+assetRouter.post('/', keeper, r.asset(true), made((u, q) => assets.createAsset(u, q.body)));
+assetRouter.get('/me', ok((u) => assets.myAssets(u)));
+assetRouter.get('/export.csv', need('assets.read'), seen, csv('assets', (u, q) => assets.assetsCsv(u, q.query)));
+stocktakes(assetRouter, 'assets', 'assets.manage', 'assets.read');
+assetRouter.get('/:id', id, ok((u, q) => assets.getAsset(u, q.params.id)));
+assetRouter.patch('/:id', keeper, id, r.asset(false), ok((u, q) => assets.updateAsset(u, q.params.id, q.body)));
+assetRouter.get('/:id/licence-key', keeper, id, ok((u, q) => assets.licenceKey(u, q.params.id)));
+assetRouter.post('/:id/give', keeper, id, r.give, made((u, q) => assets.giveAsset(u, q.params.id, q.body)));
+assetRouter.post('/:id/take-back', keeper, id, r.takeBack, ok((u, q) => assets.takeBack(u, q.params.id, q.body)));
+assetRouter.post('/:id/acknowledge', id, done((u, q) => assets.acknowledge(u, q.params.id)));
+assetRouter.post('/:id/disposal', keeper, id, r.disposal, waits((u, q) => assets.requestDisposal(u, q.params.id, q.body)));
+
+export const equipment = area();
+equipment.get('/availability', r.free, ok((u, q) => eq.availability(u, q.query)));
+equipment.get('/bookings', need('assets.read'), seen, ok((u, q) => eq.listBookings(u, q.query)));
+equipment.get('/bookings/me', ok((u) => eq.myBookings(u)));
+equipment.post('/bookings', r.booking, made((u, q) => eq.book(u, q.body)));
+equipment.post('/bookings/:id/decision', keeper, id, r.decision, done((u, q) => eq.decide(u, q.params.id, q.body)));
+equipment.post('/bookings/:id/cancel', id, done((u, q) => eq.cancelBooking(u, q.params.id)));
+equipment.post('/bookings/:id/hand-over', keeper, id, r.handOver, done((u, q) => eq.handOver(u, q.params.id, q.body ?? {})));
+equipment.post('/bookings/:id/return', keeper, id, r.bringBack, ok((u, q) => eq.bringBack(u, q.params.id, q.body ?? {})));
+
+// ---- Maintenance and incidents ----
+export const maintenance = area();
+const facilities = need('maintenance.manage');
+const watches = need('maintenance.read');
+maintenance.post('/requests', withFile, r.fault, made((u, q) => mt.report(u, q.body, q.file)));
+maintenance.get('/requests', watches, seen, ok((u, q) => mt.listRequests(u, q.query)));
+maintenance.get('/requests/me', ok((u) => mt.myRequests(u)));
+maintenance.get('/requests/:id', id, ok((u, q) => mt.getRequest(u, q.params.id)));
+maintenance.get('/requests/:id/file', id, file((u, q) => mt.requestFile(u, q.params.id)));
+maintenance.patch('/requests/:id', facilities, id, r.triage, done((u, q) => mt.triage(u, q.params.id, q.body)));
+maintenance.post('/requests/:id/cancel', id, done((u, q) => mt.cancelRequest(u, q.params.id)));
+maintenance.get('/work-orders', watches, seen, ok((u, q) => mt.listOrders(u, q.query)));
+maintenance.post('/work-orders', facilities, r.order, made((u, q) => mt.createOrder(u, q.body)));
+maintenance.get('/work-orders/me', ok((u) => mt.myOrders(u)));
+maintenance.get('/work-orders/:id', id, ok((u, q) => mt.getOrder(u, q.params.id)));
+maintenance.patch('/work-orders/:id', facilities, id, r.orderUpdate, ok((u, q) => mt.updateOrder(u, q.params.id, q.body)));
+maintenance.post('/work-orders/:id/start', id, done((u, q) => mt.startOrder(u, q.params.id)));
+maintenance.post('/work-orders/:id/evidence', id, upload.single('file'), r.note, made((u, q) => mt.addEvidence(u, q.params.id, q.file, q.body?.note)));
+maintenance.get('/work-orders/:id/evidence/:evidenceId', ids('id', 'evidenceId'), file((u, q) => mt.evidenceFile(u, q.params.id, q.params.evidenceId)));
+maintenance.post('/work-orders/:id/complete', id, r.complete, done((u, q) => mt.completeOrder(u, q.params.id, q.body)));
+maintenance.post('/work-orders/:id/verify', id, r.verify, done((u, q) => mt.verifyOrder(u, q.params.id, q.body)));
+maintenance.post('/work-orders/:id/cancel', facilities, id, r.reason, done((u, q) => mt.cancelOrder(u, q.params.id, q.body.reason)));
+maintenance.post('/work-orders/:id/costs', facilities, id, r.cost, made((u, q) => mt.addCost(u, q.params.id, q.body)));
+maintenance.get('/schedules', watches, seen, ok((u, q) => mt.listSchedules(u, q.query)));
+maintenance.post('/schedules', facilities, r.schedule(true), made((u, q) => mt.saveSchedule(u, null, q.body)));
+maintenance.patch('/schedules/:id', facilities, id, r.schedule(false), ok((u, q) => mt.saveSchedule(u, q.params.id, q.body)));
+maintenance.get('/costs', watches, seen, ok((u, q) => mt.costReport(u, q.query)));
+
+export const incidents = area();
+incidents.post('/', withFile, r.incident, made((u, q) => mt.reportIncident(u, q.body, q.file)));
+incidents.get('/', need('incidents.manage'), seen, ok((u, q) => mt.listIncidents(u, q.query)));
+incidents.get('/me', ok((u) => mt.myIncidents(u)));
+incidents.get('/:id', id, ok((u, q) => mt.getIncident(u, q.params.id)));
+incidents.get('/:id/file', id, file((u, q) => mt.incidentFile(u, q.params.id)));
+incidents.patch('/:id', id, r.investigation, done((u, q) => mt.updateIncident(u, q.params.id, q.body)));
+
+// ---- Stores ----
+export const stores = area();
+const storekeeper = need('stock.manage');
+const seesStock = need('stock.read');
+stores.get('/items', seen, ok((u, q) => stock.listItems(q.query)));
+stores.post('/items', storekeeper, r.stockItem(true), made((u, q) => stock.saveItem(u, null, q.body)));
+stores.patch('/items/:id', storekeeper, id, r.stockItem(false), ok((u, q) => stock.saveItem(u, q.params.id, q.body)));
+stores.put('/items/:id/level', storekeeper, id, r.level, ok((u, q) => stock.setLevel(u, q.params.id, q.body)));
+stores.get('/balances', seesStock, seen, ok((u, q) => stock.listBalances(u, q.query)));
+stores.get('/movements', seesStock, seen, ok((u, q) => stock.listMovements(u, q.query)));
+stores.post('/movements', storekeeper, r.movement, made((u, q) => stock.recordMovement(u, q.body)));
+stores.get('/requests', seesStock, seen, ok((u, q) => stock.listIssues(u, q.query)));
+stores.post('/requests', r.stockRequest, made((u, q) => stock.askForStock(u, q.body)));
+stores.get('/requests/me', ok((u) => stock.myIssues(u)));
+stores.get('/requests/:id', id, ok((u, q) => stock.getIssue(u, q.params.id)));
+stores.post('/requests/:id/decision', storekeeper, id, r.stockDecision, done((u, q) => stock.decideIssue(u, q.params.id, q.body)));
+stores.post('/requests/:id/cancel', id, done((u, q) => stock.cancelIssue(u, q.params.id)));
+stores.post('/requests/:id/acknowledge', id, done((u, q) => stock.acknowledgeIssue(u, q.params.id)));
+stores.get('/counts', seesStock, seen, ok((u, q) => stock.listCounts(u, q.query)));
+stores.post('/counts', storekeeper, r.count, made((u, q) => stock.recordCount(u, q.body)));
+stores.get('/counts/:id', id, ok((u, q) => stock.getCount(u, q.params.id)));
+
+// ---- Purchasing ----
+export const procurement = area();
+const buyer = need('procurement.manage');
+const seesBuying = need('procurement.read');
+procurement.get('/suppliers', needAny('procurement.manage', 'maintenance.manage', 'assets.manage'), seen, ok((u, q) => buy.suppliers(q.query)));
+procurement.get('/requisitions', seesBuying, seen, ok((u, q) => buy.listRequisitions(u, q.query)));
+procurement.post('/requisitions', r.requisition, waits((u, q) => buy.createRequisition(u, q.body)));
+procurement.get('/requisitions/me', ok((u) => buy.myRequisitions(u)));
+procurement.get('/requisitions/:id', id, ok((u, q) => buy.getRequisition(u, q.params.id)));
+procurement.post('/requisitions/:id/cancel', id, done((u, q) => buy.cancelRequisition(u, q.params.id)));
+procurement.post('/requisitions/:id/close', buyer, id, r.reason, done((u, q) => buy.closeRequisition(u, q.params.id, q.body.reason)));
+procurement.post('/requisitions/:id/quotations', buyer, id, withFile, r.quotation, made((u, q) => buy.addQuotation(u, q.params.id, q.body, q.file)));
+procurement.get('/requisitions/:id/comparison', seesBuying, id, ok((u, q) => buy.comparison(u, q.params.id)));
+procurement.post('/requisitions/:id/orders', buyer, id, r.purchase, waits((u, q) => buy.raiseOrder(u, q.params.id, q.body)));
+procurement.get('/quotations/:id/file', seesBuying, id, file((u, q) => buy.quotationFile(u, q.params.id)));
+procurement.post('/quotations/:id/withdraw', buyer, id, r.reason, done((u, q) => buy.withdrawQuotation(u, q.params.id, q.body.reason)));
+const seesOrders = needAny('procurement.read', 'goods.receive');
+procurement.get('/orders', seesOrders, seen, ok((u, q) => buy.listOrders(u, q.query)));
+procurement.get('/orders/:id', seesOrders, id, ok((u, q) => buy.getOrder(u, q.params.id)));
+procurement.post('/orders/:id/receipts', need('goods.receive'), id, withFile, r.receipt, made((u, q) => buy.receiveGoods(u, q.params.id, q.body, q.file)));
+procurement.get('/receipts/:id/file', seesOrders, id, file((u, q) => buy.receiptFile(u, q.params.id)));
+procurement.post('/receipts/:id/reverse', need('goods.receive'), id, r.reason, done((u, q) => buy.reverseReceipt(u, q.params.id, q.body.reason)));
