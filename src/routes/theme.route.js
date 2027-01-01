@@ -1,34 +1,17 @@
 import { Router } from 'express';
-import auth from '../middlewares/auth.js';
-import { adminOnly } from '../middlewares/adminOnly.js';
-import {
-  createTheme,
-  getThemes,
-  getThemeById,
-  getActiveTheme,
-  updateTheme,
-  deleteTheme,
-} from '../controllers/theme.controller.js';
-import { createThemeRules, updateThemeRules, idParamRule, validate } from '../validators/theme.validator.js';
+import * as c from '../controllers/theme.controller.js';
+import auth, { requireGlobalPermission as global } from '../middlewares/auth.js';
+import { ids } from '../validators/common.js';
+import { themeRules, themeUpdateRules } from '../validators/template.validator.js';
 
 const router = Router();
+const manage = [auth, global('config.manage')];
 
-// Create theme (admin only)
-router.post('/', auth, adminOnly, createThemeRules, validate, createTheme);
-
-// Get all themes (authenticated)
-router.get('/', auth, getThemes);
-
-// Get active theme for institute (public or authenticated)
-router.get('/active', getActiveTheme);
-
-// Get specific theme by ID (authenticated)
-router.get('/:id', auth, idParamRule, validate, getThemeById);
-
-// Update theme (admin only)
-router.put('/:id', auth, adminOnly, updateThemeRules, validate, updateTheme);
-
-// Delete theme (admin only)
-router.delete('/:id', auth, adminOnly, idParamRule, validate, deleteTheme);
+router.get('/active', c.getActiveTheme); // public: the sign-in page uses it
+router.get('/', auth, c.getThemes);
+router.post('/', manage, themeRules, c.createTheme);
+router.get('/:id', auth, ids('id'), c.getThemeById);
+router.put('/:id', manage, ids('id'), themeUpdateRules, c.updateTheme);
+router.delete('/:id', manage, ids('id'), c.deleteTheme);
 
 export default router;

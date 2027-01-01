@@ -1,3 +1,4 @@
+import { publicUrl } from './file.service.js';
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'crypto';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
@@ -27,6 +28,7 @@ export const userView = async (userId, conn = db) => {
     fullName: [u.first_name, u.middle_name, u.last_name].filter(Boolean).join(' '),
     email: u.email,
     phone: u.phone,
+    profilePhoto: publicUrl(u.photo_file_id) ?? '',
     role: u.portal_role,
     approved: u.status !== 'pending',
     isActive: u.status === 'active',

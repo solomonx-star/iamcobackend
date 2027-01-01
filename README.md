@@ -1,15 +1,15 @@
 # I AM Community College back end
 
-Node.js, Express 5 and PostgreSQL. Built on the `iamcobackend` template, whose Mongoose layer is being replaced module by module.
+Node.js, Express 5 and PostgreSQL. PostgreSQL is the only database; uploaded files are stored in it too.
 
-**Working now:** accounts, scoped roles, approvals, audit trail, campuses, programmes, versioned curricula, intakes, admissions, student records, course registration, ID cards and legacy import.
-**Not yet:** see [docs/PORTING.md](docs/PORTING.md). The tables are described in [docs/DATA_MODEL.md](docs/DATA_MODEL.md).
+**Working now:** accounts, scoped roles, approvals, audit trail, campuses, programmes, versioned curricula, intakes, admissions, student records, course registration, ID cards, legacy import, classes, subjects, attendance, assignments, results, fees, payroll, themes and uploads.
+**Not yet:** see [docs/NEXT_STEPS.md](docs/NEXT_STEPS.md). The tables are described in [docs/DATA_MODEL.md](docs/DATA_MODEL.md).
 
 ## Run it
 
 ```bash
 npm install
-cp .env.example .env            # set DATABASE_URL and JWT_SECRET
+cp .env.example .env            # set DATABASE_URL, JWT_SECRET and PUBLIC_API_URL
 npm run migrate
 ADMIN_PASSWORD='...' npm run seed:superadmin -- "First Last" first@example.com
 ADMIN_PASSWORD='...' npm run seed:superadmin -- "Second Person" second@example.com
@@ -47,7 +47,7 @@ Everything is under `/api/v1` and takes `Authorization: Bearer <token>` unless m
 | Area | Routes |
 |---|---|
 | Sign in | `POST /auth/login` `register` `forgot-password` `reset-password` (public); `verify-email` `resend-code` `logout`; `GET /auth/me` |
-| Template compatible | `POST /super-admin/super-admin/login`, `POST /admin/admin-request` (public); `GET /super-admin/pending-admins`; `PATCH /super-admin/approve-admin/:id` |
+| Access requests | `POST /super-admin/super-admin/login`, `POST /admin/admin-request` (public); `GET /super-admin/pending-admins`; `PATCH /super-admin/approve-admin/:id` |
 | Staff | `GET, POST /users`; `GET /users/roles`; `GET /users/:id`; `PATCH /users/:id/suspend` `activate`; `POST /users/:id/send-reset`; `POST /users/:id/roles`; `DELETE /users/:id/roles/:grantId` |
 | Governance | `GET /approvals`; `POST /approvals/:id/decision` `cancel`; `GET /audit-logs`; `GET (public), PUT /institution`; `GET /settings`; `PUT /settings/:key` |
 | Set-up | `GET, POST, PATCH` on `/campuses` `/departments` `/programmes` `/courses` `/academic-years` `/terms` `/intakes`; `/programmes/:id/curricula`; `/curricula/:id` and `/submit`; `/intakes/:id/cohorts`; `/application-forms`; `POST /course-offerings`; `GET /open-intakes` (public) |
@@ -55,10 +55,20 @@ Everything is under `/api/v1` and takes `Authorization: Bearer <token>` unless m
 | Admissions | `GET /applications` `stats` `export`; `PUT .../assignee`; `POST .../start-review` `documents/:id/check` `request-documents` `interviews` `interviews/:id/outcome` `reviews` `change-intake` `decision` `offer/conditions-met` `payments` `payments/:id/verification` |
 | Registry | `POST /applications/:id/register` `link-person`; `GET /students`; `GET, PATCH /students/:id`; `GET, PUT /students/:id/photo`; `GET, PATCH /students/me`; `/students/enrolments/:id/` `change-requests` `offerings/:termId` `courses` `id-card`; `GET /students/verify-card/:token` (public) |
 | Legacy import | `GET /students/imports/template`; `POST /students/imports` (preview); `GET /students/imports/:id`; `POST .../commit` `rollback` |
+| People | `/admin/` `create-student` `students` `students/:id` `create-lecturer` `lecturers` `lecturers/:id` `reset-password/:id` `my-institute` `my-institute/update` |
+| Classes and subjects | `/class/` `create-class` `add-student` `remove-student` `assign-lecturer` `lecturer` `student` `:id` `:id/students`; `/subject/` `create-subject` `assign-lecturer` `lecturer` `student` `:id` |
+| Attendance | `/attendance/` `mark-attendance` `registers/:id` (correct) `get-attendance` `summary/me` `subject` `eligibility/:id` `report/class` `analytics/class/:id`; `employee/mark-employee-attendance` `employee/get-employee-attendance` |
+| Coursework | `/assignment/` `create-assignment` `me` `subject/:id` `class/:id`; `/submission/` `submit-assignment` `me` `assignment/:id` `:id/grade` `:id/resubmit` |
+| Results | `/admin/result/assign-marks`; `/admin/results/` `class/:id` `subject/:id` `publish-status` `publish` `:id/change-requests`; `/student/my-results` |
+| Fees | `/admin/fees/` `create` `assign` `assign/class` `students` `student/:id` `student/:id/payment` `student/:id/payments` `payment/:id/receipt` `payment/:id/reversal`; `/fees-structure`; `/account`; `/student/` `my-fees` `my-payments` |
+| Payroll | `/salary/` `pay-salary` (prepare) `salary-slips` `summary/:month` `lecturer/:id` `:id` `:id/mark-paid` |
+| Look and files | `/theme`; `GET /theme/active` (public); `/upload/` `profile-photo` `institute-logo` `assignment-file`; `GET /files/:id/:signature` (public, signed link) |
+
+A student is billed once per class or fee structure. Send `termId` to bill the same one again in another term.
 
 ## Roles
 
-`005_reference_data.js` gives each role from section 3 of the brief a starting set of permissions. Any grant can be limited to a campus, department, programme or cohort, and can expire. Management should confirm the list before launch.
+`005_reference_data.js` and `006_template_modules.js` give each role from section 3 of the brief a starting set of permissions. Any grant can be limited to a campus, department, programme or cohort, and can expire. Management should confirm the list before launch.
 
 | Needs a second person | Who can approve |
 |---|---|
@@ -69,3 +79,9 @@ Everything is under `/api/v1` and takes `Authorization: Bearer <token>` unless m
 | Curriculum | Principal |
 | Application fee payment | Finance Manager, if someone else recorded it |
 | Admission decision | Principal or Admissions Manager, if someone else reviewed it |
+| Publishing results | Principal, Head of Department or Examinations Officer, if someone else entered them |
+| Change to a published result | Principal, Examinations Officer |
+| Payment reversal | Principal, Finance Manager |
+| Paying a salary | Principal, Finance Manager, if someone else prepared it |
+
+Lecturers need no role for their own classes: being assigned to a class or subject is what lets them mark attendance, set work and enter marks for it.

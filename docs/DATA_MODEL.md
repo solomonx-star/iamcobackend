@@ -37,6 +37,29 @@ erDiagram
   import_batches ||--|{ import_rows : ""
 ```
 
+Classes, results and fees hang off the same student and user records:
+
+```mermaid
+erDiagram
+  users ||--o{ class_groups : teaches
+  cohorts |o--o{ class_groups : "optional link"
+  class_groups ||--o{ class_members : ""
+  students ||--o{ class_members : ""
+  class_groups ||--o{ subjects : ""
+  class_groups ||--o{ attendance_registers : ""
+  attendance_registers ||--|{ attendance_records : ""
+  subjects ||--o{ assignments : ""
+  assignments ||--o{ submissions : ""
+  subjects ||--o{ results : ""
+  students ||--o{ results : ""
+  students ||--o{ student_invoices : ""
+  fee_structures |o--o{ student_invoices : ""
+  student_invoices ||--o{ fee_payments : ""
+  fee_payments |o--o| fee_payments : reverses
+  users ||--o{ salaries : ""
+  users ||--o{ staff_attendance : ""
+```
+
 ## Rules the database itself enforces
 
 | Rule from the brief | How |
@@ -48,10 +71,13 @@ erDiagram
 | Permanent audit trail | `audit_events` and the application history refuse updates and deletes |
 | No double use of a payment reference | Unique index on method and reference |
 | One live application per intake, one live enrolment per programme | Partial unique indexes |
+| Published marks are locked | A trigger refuses a change to a published result unless it carries an approval; the publisher cannot be the person who entered it |
+| Posted payments cannot be deleted | Invoices and fee payments are append-only. A reversal is a second, negative row tied to its approval |
+| Salaries need two people | The payer cannot be the preparer; a paid or cancelled salary cannot change |
 | SLE as primary currency | Default on every money column; amounts are `numeric`, never floating point |
 
 ## Choices worth knowing
 
 - **Uploaded files are stored in PostgreSQL** (`files`). They survive redeploys on hosts without a disk and share one backup. If volume grows, `file.service.js` is the only code to change for S3-compatible storage such as MinIO.
-- **Application fees** have a small table of their own until the finance module exists. They should then become ordinary invoices and receipts.
+- **Application fees** have a small table of their own for now, because an applicant is not yet a student. They should join the invoices when the finance module is extended.
 - **Retention periods** are not set. The brief leaves them to management.

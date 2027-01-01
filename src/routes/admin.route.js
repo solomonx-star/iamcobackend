@@ -1,125 +1,58 @@
-import { Router } from "express";
-import {
-  //   resetUserPassword,
-  requestAdminSignup,
-  createInstitute,
-  getAllStudents,
-  getAllLecturers,
-  getAllClasses,
-  getStudentsByClass,
-  getAllAssignments,
-  getResultsBySubject,
-  getMyInstitute,
-  updateInstitute,
-  createFeeParticular,
-  createStudent,
-  createLecturer,
-  getLecturerById,
-  getStudentById,
-  getClassById,
-  
-  // resetUserPassword,
-  //   createFeeParticular,
-} from "../controllers/admin.controller.js";
-import auth from "../middlewares/auth.js";
-import { adminOnly } from "../middlewares/adminOnly.js";
-import {
-  assignFeeToStudent,
-  getStudentsWithFees,
-  getFeesForStudent,
-} from "../controllers/studentFee.controller.js";
-import {
-  getLecturerClasses,
-  getStudentClasses,
-  getClassesWithSubjectSummary
-} from "../controllers/class.controller.js";
-import { assignFeesToClass } from "../controllers/classFee.controller.js";
-import { assignMarks } from "../controllers/result.controller.js";
-import { requestAdminSignupRules, createInstituteRules, feesArrayRules, assignFeeToStudentRules, resetPasswordRules, validate } from "../validators/admin.validator.js";
+// The template's /admin paths, kept so the front end's admin screens keep working.
+import { Router } from 'express';
+import * as fees from '../controllers/fee.controller.js';
+import { getInstitution, updateInstitution } from '../controllers/governance.controller.js';
+import * as people from '../controllers/people.controller.js';
+import * as t from '../controllers/teaching.controller.js';
+import { requestAccess, sendReset } from '../controllers/user.controller.js';
+import auth, { requireGlobalPermission as global } from '../middlewares/auth.js';
+import { accessRequestRules } from '../validators/auth.validator.js';
+import { ids } from '../validators/common.js';
+import * as v from '../validators/template.validator.js';
 
 const router = Router();
+router.post('/admin-request', accessRequestRules, requestAccess);
+router.use(auth);
 
-/**
- * Admin creates Lecturer or Student
- */
+router.get('/my-institute', getInstitution);
+router.post('/create-institute', global('config.manage'), updateInstitution);
+router.put('/my-institute/update', global('config.manage'), updateInstitution);
+// Sends the person a code. Nobody else ever sets or sees their password.
+router.patch('/reset-password/:id', global('users.manage'), ids('id'), sendReset);
 
-router.post("/admin-request", requestAdminSignupRules, validate, requestAdminSignup);
+router.post('/create-student', global('students.update'), v.studentRules, people.createStudent);
+router.get('/students', global('students.read'), people.listStudents);
+router.get('/students/:studentId', global('students.read'), ids('studentId'), people.getStudent);
+router.get('/students/:studentId/classes', global('students.read'), ids('studentId'), t.studentClasses);
+router.post('/create-lecturer', global('staff.manage'), v.lecturerRules, people.createLecturer);
+router.get('/lecturers', global('classes.read'), people.listLecturers);
+router.get('/lecturers/:lecturerId', global('staff.manage'), ids('lecturerId'), people.getLecturer);
+router.patch('/lecturers/:lecturerId', global('staff.manage'), ids('lecturerId'), v.lecturerUpdateRules, people.updateLecturer);
+router.get('/lecturers/:lecturerId/classes', global('classes.read'), ids('lecturerId'), t.lecturerClasses);
 
-router.post("/create-student", auth, adminOnly, createStudent);
-router.post("/create-lecturer", auth, adminOnly, createLecturer);
+// The teaching services check access to each class.
+router.get('/classes', t.listClasses);
+router.get('/class/class-with-subjects', t.classesWithSubjects);
+router.get('/classes/:id', ids('id'), t.getClass);
+router.get('/classes/:classId/students', ids('classId'), t.classStudents);
+router.get('/assignments', t.allAssignments);
 
-/**
- * Admin resets password
- */
-router.patch(
-  "/reset-password/:userId",
-  auth,
-  adminOnly,
-  resetPasswordRules,
-  validate,
-  (req, res, next) => {
-    resetUserPassword(req, res, next);
-  }
-);
+router.post('/result/assign-marks', v.marksRules, t.assignMarks);
+router.get('/results/class/:classId', ids('classId'), v.classQuery, t.results);
+router.get('/results/subject/:subjectId', ids('subjectId'), v.classQuery, t.results);
+router.get('/results/publish-status', v.publishQuery, t.publishStatus);
+router.patch('/results/publish', v.publishRules, t.publishResults);
+router.post('/results/:id/change-requests', ids('id'), v.resultChangeRules, t.requestResultChange);
 
-router.post(
-  "/create-institute",
-  auth,
-  adminOnly,
-  createInstituteRules,
-  validate,
-  async (req, res, next) => {
-    createInstitute(req, res, next);
-  }
-);
-
-router.post(
-  "/fees/create",
-  auth,
-  adminOnly,
-  feesArrayRules,
-  validate,
-  (req, res, next) => {
-    createFeeParticular(req, res, next);
-  }
-);
-
-router.post(
-  "/fees/assign",
-  auth,
-  adminOnly,
-  assignFeeToStudentRules,
-  validate,
-  (req, res, next) => {
-    assignFeeToStudent(req, res, next);
-  }
-);
-
-router.get("/fees/students", auth, adminOnly, getStudentsWithFees);
-router.get("/fees/student/:studentId", auth, adminOnly, getFeesForStudent);
-router.get("/students", auth, adminOnly, getAllStudents);
-router.get("/students/:studentId", auth, adminOnly, getStudentById);
-router.get("/lecturers", auth, adminOnly, getAllLecturers);
-router.get("/lecturers/:lecturerId", auth, adminOnly, getLecturerById);
-router.get("/classes", auth, adminOnly, getAllClasses);
-router.get("/classes/:classId/students", auth, adminOnly, getStudentsByClass);
-router.get("/classes/:classId", auth, adminOnly, getClassById);
-router.get(
-  "/lecturers/:lecturerId/classes",
-  auth,
-  adminOnly,
-  getLecturerClasses
-);
-router.get("/class/class-with-subjects", auth, adminOnly, getClassesWithSubjectSummary)
-router.get("/students/:studentId/classes", auth, adminOnly, getStudentClasses);
-router.get("/assignments", auth, adminOnly, getAllAssignments);
-router.get("/results/class/:classId", auth, adminOnly, getResultsBySubject);
-router.get("/results/subject/:subjectId", auth, adminOnly, getResultsBySubject);
-router.get("/my-institute", auth, adminOnly, getMyInstitute);
-router.put("/my-institute/update", auth, adminOnly, updateInstitute);
-router.post("/fees/assign/class", auth, adminOnly, assignFeesToClass);
-router.post("/attendance/assign/class", auth, adminOnly, assignFeesToClass);
-router.post("/fees/assign/class", auth, adminOnly, assignFeesToClass);
-router.post("/result/assign-marks", auth, assignMarks);
+router.get('/fees', global('fees.read'), fees.listFeeItems);
+router.post('/fees/create', global('fees.manage'), v.feeItemRules, fees.createFeeItems);
+router.post('/fees/assign', global('fees.manage'), v.billStudentRules, fees.assignToStudent);
+router.post('/fees/assign/class', global('fees.manage'), v.billClassRules, fees.assignToClass);
+router.get('/fees/students', global('fees.read'), fees.allInvoices);
+router.get('/fees/student/:studentId', global('fees.read'), ids('studentId'), fees.studentInvoices);
+router.get('/fees/student/:studentId/payments', global('fees.read'), ids('studentId'), fees.studentPayments);
+router.post('/fees/student/:studentId/payment', global('fees.record_payment'), ids('studentId'), v.paymentRules, fees.recordPayment);
+router.get('/fees/payment/:paymentId/receipt', global('fees.read'), ids('paymentId'), fees.receipt);
+router.post('/fees/payment/:paymentId/reversal', global('fees.record_payment'), ids('paymentId'), v.reasonRules, fees.requestReversal);
 
 export default router;

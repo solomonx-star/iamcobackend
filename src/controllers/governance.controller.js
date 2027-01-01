@@ -54,6 +54,9 @@ const SETTING_RULES = {
   'offer.accept_days': (v) => Number.isInteger(v) && v > 0,
   'admissions.separate_decider': (v) => typeof v === 'boolean',
   'registration.max_credits': numberOrNull,
+  'attendance.exam_threshold': (v) => typeof v === 'number' && v >= 0 && v <= 100,
+  'results.grade_scale': (v) => Array.isArray(v) && v.length > 0 && v.at(-1)?.[0] === 0
+    && v.every((g, i) => Array.isArray(g) && typeof g[0] === 'number' && g[0] <= 100 && typeof g[1] === 'string' && g[1] && (i === 0 || g[0] < v[i - 1][0])),
 };
 const formatRule = (v) => typeof v === 'string' && /\{SEQ:[1-9]\}/.test(v) && v.includes('{YYYY}') && v.length <= 60;
 export const updateSetting = async (req, res) => {

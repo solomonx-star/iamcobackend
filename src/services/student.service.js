@@ -94,7 +94,8 @@ const loadStudent = async (conn, id) => {
   return { student: s, list: await enrolments(conn).where('e.student_id', id).orderBy('e.started_on', 'desc') };
 };
 const assertStudent = (actor, permission, { student, list }) => {
-  if (!list.some((e) => can(actor, permission, scopeOfEnrolment(e)))) throw new HttpError(404, 'Student not found');
+  // A student added directly may have no enrolment yet. Only College-wide staff can see them.
+  if (!can(actor, permission) && !list.some((e) => can(actor, permission, scopeOfEnrolment(e)))) throw new HttpError(404, 'Student not found');
   return student;
 };
 

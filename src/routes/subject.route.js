@@ -1,33 +1,17 @@
-import { Router } from "express";
-import {
-  createSubjectForClass as createSubject,
-  getSubjects,
-  getSubjectById,
-  assignLecturerToSubject,
-  getLecturerSubjects,
-  getStudentSubjects,
-} from "../controllers/subject.controller.js";
-import auth from "../middlewares/auth.js";
-import { adminOnly } from "../middlewares/adminOnly.js";
-import { createSubjectRules, assignLecturerRules, idParamRule, validate } from "../validators/subject.validator.js";
+import { Router } from 'express';
+import * as t from '../controllers/teaching.controller.js';
+import auth from '../middlewares/auth.js';
+import { ids } from '../validators/common.js';
+import * as v from '../validators/template.validator.js';
 
 const router = Router();
+router.use(auth);
 
-router.post("/create-subject", auth, adminOnly, createSubjectRules, validate, createSubject);
-
-router.get("/lecturer", auth, getLecturerSubjects);
-router.get("/student", auth, getStudentSubjects);
-
-router.get("/", auth, adminOnly, getSubjects);
-router.get("/:id", auth, adminOnly, idParamRule, validate, getSubjectById);
-
-router.patch(
-  "/assign-lecturer",
-  auth,
-  adminOnly,
-  assignLecturerRules,
-  validate,
-  assignLecturerToSubject
-);
+router.post('/create-subject', v.subjectRules, t.createSubject);
+router.patch('/assign-lecturer', v.subjectLecturerRules, t.assignSubjectLecturer);
+router.get('/', t.listSubjects);
+router.get('/lecturer', t.lecturerSubjects);
+router.get('/student', t.studentSubjects);
+router.get('/:id', ids('id'), t.getSubject);
 
 export default router;

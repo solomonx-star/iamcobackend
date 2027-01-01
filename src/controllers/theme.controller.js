@@ -1,187 +1,47 @@
-import Theme from '../models/Theme.js';
-import mongoose from 'mongoose';
+import db from '../config/db.js';
+import { audit } from '../services/audit.service.js';
+import HttpError from '../utils/httpError.js';
+import { out, outAll, paginate, pick } from '../utils/rows.js';
 
-export const createTheme = async (req, res) => {
-  try {
-    const { name, description, primary, secondary, accent, success, danger, warning, info, dark, light, fontFamily, fontSize, logo, favicon, backgroundImage } = req.body;
-    const instituteId = req.user?.institute || req.body.institute;
+export const COLOURS = ['primary', 'secondary', 'accent', 'success', 'danger', 'warning', 'info', 'dark', 'light'];
+const FIELDS = ['name', 'description', ...COLOURS, 'fontFamily', 'fontSize', 'logo', 'favicon', 'backgroundImage', 'isActive'];
 
-    if (!name) {
-      return res.status(400).json({ success: false, message: 'Theme name is required' });
-    }
-
-    if (!instituteId) {
-      return res.status(400).json({ success: false, message: 'Institute ID is required' });
-    }
-
-    const theme = await Theme.create({
-      name: name.trim(),
-      description,
-      institute: instituteId,
-      primary,
-      secondary,
-      accent,
-      success,
-      danger,
-      warning,
-      info,
-      dark,
-      light,
-      fontFamily,
-      fontSize,
-      logo,
-      favicon,
-      backgroundImage,
-      createdBy: req.user?._id,
-    });
-
-    res.status(201).json({ success: true, data: theme });
-  } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
-  }
+const load = async (conn, id) => {
+  const t = await conn('themes').where({ id }).first();
+  if (!t) throw new HttpError(404, 'Theme not found');
+  return t;
 };
+const save = (req, id) => db.transaction(async (trx) => {
+  const before = id && await load(trx, id);
+  const row = pick(req.body, FIELDS);
+  if (!Object.keys(row).length) throw new HttpError(400, 'Nothing to update');
+  // One theme is active at a time.
+  if (row.is_active) await trx('themes').where({ is_active: true }).update({ is_active: false });
+  const [after] = id ? await trx('themes').where({ id }).update(row).returning('*') : await trx('themes').insert({ ...row, created_by: req.user.id }).returning('*');
+  await audit(trx, req.user, id ? 'theme.updated' : 'theme.created', 'theme', after.id, { before, after });
+  return out(after);
+});
 
+export const createTheme = async (req, res) => res.status(201).json({ success: true, data: await save(req) });
+export const updateTheme = async (req, res) => res.json({ success: true, data: await save(req, req.params.id) });
 export const getThemes = async (req, res) => {
-  try {
-    const { instituteId, isActive, page = 1, limit = 20 } = req.query;
-    const query = {};
-
-    if (instituteId) query.institute = instituteId;
-    else if (req.user?.institute) query.institute = req.user.institute;
-
-    if (isActive !== undefined) query.isActive = isActive === 'true';
-
-    const pageNum = Math.max(1, parseInt(page, 10) || 1);
-    const lim = Math.max(1, Math.min(100, parseInt(limit, 10) || 20));
-
-    const [themes, total] = await Promise.all([
-      Theme.find(query)
-        .populate('createdBy', 'fullName email')
-        .skip((pageNum - 1) * lim)
-        .limit(lim)
-        .sort({ createdAt: -1 }),
-      Theme.countDocuments(query),
-    ]);
-
-    res.json({ success: true, data: themes, meta: { page: pageNum, limit: lim, total } });
-  } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
-  }
+  const q = db('themes').select('*');
+  if (req.query.isActive !== undefined) q.where({ is_active: req.query.isActive === 'true' });
+  const { data, page, limit, total } = await paginate(q, req.query, [{ column: 'created_at', order: 'desc' }]);
+  res.json({ success: true, data: outAll(data), meta: { page, limit, total } });
 };
-
-export const getThemeById = async (req, res) => {
-  try {
-    const { id } = req.params;
-
-    if (!mongoose.Types.ObjectId.isValid(id)) {
-      return res.status(400).json({ success: false, message: 'Invalid theme ID' });
-    }
-
-    const theme = await Theme.findById(id).populate('createdBy', 'fullName email');
-
-    if (!theme) {
-      return res.status(404).json({ success: false, message: 'Theme not found' });
-    }
-
-    res.json({ success: true, data: theme });
-  } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
-  }
-};
-
+export const getThemeById = async (req, res) => res.json({ success: true, data: out(await load(db, req.params.id)) });
 export const getActiveTheme = async (req, res) => {
-  try {
-    const instituteId = req.user?.institute || req.query.institute;
-
-    if (!instituteId) {
-      return res.status(400).json({ success: false, message: 'Institute ID is required' });
-    }
-
-    const theme = await Theme.findOne({ institute: instituteId, isActive: true });
-
-    if (!theme) {
-      return res.status(404).json({ success: false, message: 'No active theme found' });
-    }
-
-    res.json({ success: true, data: theme });
-  } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
-  }
+  const t = await db('themes').where({ is_active: true }).first();
+  if (!t) throw new HttpError(404, 'No active theme found');
+  res.json({ success: true, data: out(t) });
 };
-
-export const updateTheme = async (req, res) => {
-  try {
-    const { id } = req.params;
-    const { name, description, primary, secondary, accent, success, danger, warning, info, dark, light, fontFamily, fontSize, logo, favicon, backgroundImage, isActive } = req.body;
-
-    if (!mongoose.Types.ObjectId.isValid(id)) {
-      return res.status(400).json({ success: false, message: 'Invalid theme ID' });
-    }
-
-    const theme = await Theme.findById(id);
-
-    if (!theme) {
-      return res.status(404).json({ success: false, message: 'Theme not found' });
-    }
-
-    // Update fields
-    if (name) theme.name = name.trim();
-    if (description !== undefined) theme.description = description;
-    if (primary) theme.primary = primary;
-    if (secondary) theme.secondary = secondary;
-    if (accent) theme.accent = accent;
-    if (success) theme.success = success;
-    if (danger) theme.danger = danger;
-    if (warning) theme.warning = warning;
-    if (info) theme.info = info;
-    if (dark) theme.dark = dark;
-    if (light) theme.light = light;
-    if (fontFamily) theme.fontFamily = fontFamily;
-    if (fontSize) theme.fontSize = fontSize;
-    if (logo) theme.logo = logo;
-    if (favicon) theme.favicon = favicon;
-    if (backgroundImage) theme.backgroundImage = backgroundImage;
-
-    // If setting this theme as active, deactivate others for same institute
-    if (isActive === true) {
-      await Theme.updateMany({ institute: theme.institute, _id: { $ne: id } }, { isActive: false });
-      theme.isActive = true;
-    } else if (isActive === false) {
-      theme.isActive = false;
-    }
-
-    await theme.save();
-    res.json({ success: true, data: theme });
-  } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
-  }
-};
-
 export const deleteTheme = async (req, res) => {
-  try {
-    const { id } = req.params;
-
-    if (!mongoose.Types.ObjectId.isValid(id)) {
-      return res.status(400).json({ success: false, message: 'Invalid theme ID' });
-    }
-
-    const theme = await Theme.findByIdAndDelete(id);
-
-    if (!theme) {
-      return res.status(404).json({ success: false, message: 'Theme not found' });
-    }
-
-    res.json({ success: true, data: theme, message: 'Theme deleted successfully' });
-  } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
-  }
-};
-
-export default {
-  createTheme,
-  getThemes,
-  getThemeById,
-  getActiveTheme,
-  updateTheme,
-  deleteTheme,
+  const t = await db.transaction(async (trx) => {
+    const before = await load(trx, req.params.id);
+    await trx('themes').where({ id: before.id }).del();
+    await audit(trx, req.user, 'theme.deleted', 'theme', before.id, { before });
+    return before;
+  });
+  res.json({ success: true, data: out(t), message: 'Theme deleted successfully' });
 };

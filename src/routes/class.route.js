@@ -1,39 +1,22 @@
-import { Router } from "express";
-import {
-  createClass,
-  getClasses,
-  getClassById,
-  assignLecturerToClass,
-  addStudentToClass,
-  getLecturerClasses,
-  getStudentClasses,
-  getInstituteClasses,
-  getStudentByClass,
-} from "../controllers/class.controller.js";
-import auth from "../middlewares/auth.js";
-import { adminOnly } from "../middlewares/adminOnly.js";
-import { createClassRules, assignLecturerRules, idParamRule, validate } from "../validators/class.validator.js";
+import { Router } from 'express';
+import * as t from '../controllers/teaching.controller.js';
+import auth from '../middlewares/auth.js';
+import { ids } from '../validators/common.js';
+import * as v from '../validators/template.validator.js';
 
 const router = Router();
+router.use(auth);
 
-router.post("/create-class", auth, adminOnly, createClassRules, validate, createClass);
-
-router.get("/", auth, adminOnly, getClasses);
-router.get("/:id", auth, adminOnly, idParamRule, validate, getClassById);
-router.get("/:classId/students", auth, getStudentByClass);
-
-router.post("/add-student", auth, adminOnly, addStudentToClass);
-
-router.get("/admin", auth, adminOnly, getInstituteClasses);
-router.get("/lecturer", auth, adminOnly, getLecturerClasses);
-router.get("/student", auth, adminOnly, getStudentClasses);
-router.patch(
-  "/assign-lecturer",
-  auth,
-  adminOnly,
-  assignLecturerRules,
-  validate,
-  assignLecturerToClass
-);
+router.post('/create-class', v.classRules, t.createClass);
+router.post('/add-student', v.classStudentRules, t.addStudent);
+router.post('/remove-student', v.classStudentRules, t.removeStudent);
+router.patch('/assign-lecturer', v.classLecturerRules, t.assignClassLecturer);
+router.get('/', t.listClasses);
+router.get('/admin', t.listClasses);
+router.get('/lecturer', t.lecturerClasses);
+router.get('/student', t.myClasses);
+router.get('/:id', ids('id'), t.getClass);
+router.patch('/:id', ids('id'), v.classUpdateRules, t.updateClass);
+router.get('/:classId/students', ids('classId'), t.classStudents);
 
 export default router;

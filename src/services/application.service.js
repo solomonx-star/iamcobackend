@@ -173,7 +173,7 @@ export const submitApplication = (actor, id) => db.transaction(async (trx) => {
     : { submitted_at: trx.fn.now(), duplicate_flags: JSON.stringify(await findDuplicates(trx, a)) });
   await notifyPerson(trx, a.person_id, 'application_received', `Application ${a.reference} received`,
     `We have received your application for ${a.programme_name}. Your reference is ${a.reference}.`
-    + (a.fee_status === 'unpaid' ? `\n\nAn application fee of SLE ${a.fee_amount} must be paid before review starts.` : ''));
+    + (a.fee_status === 'unpaid' ? `\n\nAn application fee of SLE ${a.fee_amount.toFixed(2)} must be paid before review starts.` : ''));
 });
 
 export const withdrawApplication = (actor, id, reason) => db.transaction(async (trx) => {
@@ -431,7 +431,7 @@ export const offerLetter = async (actor, id) => {
 export const recordPayment = (actor, id, body) => db.transaction(async (trx) => {
   const a = await lockAs(trx, actor, 'application_fees.record', id);
   if (a.fee_status !== 'unpaid') throw new HttpError(409, 'There is no unpaid fee on this application');
-  if (Number(body.amount) !== Number(a.fee_amount)) throw new HttpError(400, `The application fee is SLE ${a.fee_amount}`);
+  if (Number(body.amount) !== Number(a.fee_amount)) throw new HttpError(400, `The application fee is SLE ${a.fee_amount.toFixed(2)}`);
   const [row] = await trx('application_fee_payments')
     .insert({ application_id: id, amount: body.amount, method: body.method, external_reference: body.reference, note: body.note ?? null, recorded_by: actor.id }).returning('*');
   await audit(trx, actor, 'application_fee.recorded', 'application', id, { after: row });

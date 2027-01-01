@@ -1,37 +1,19 @@
-import { Router } from "express";
-import {
-  createAccount,
-  getAllAccounts,
-  getActiveAccounts,
-  getAccountById,
-  updateAccount,
-  deleteAccount,
-  toggleAccountStatus,
-} from "../controllers/account.controller.js";
-import auth from "../middlewares/auth.js";
-import { adminOnly } from "../middlewares/adminOnly.js";
+import { Router } from 'express';
+import * as f from '../controllers/fee.controller.js';
+import auth, { requireGlobalPermission as global } from '../middlewares/auth.js';
+import { ids } from '../validators/common.js';
+import * as v from '../validators/template.validator.js';
 
 const router = Router();
+router.use(auth);
+const manage = global('fees.manage');
 
-// Create account (admin only)
-router.post("/create-account", auth, adminOnly, createAccount);
-
-// Get all accounts
-router.get("/get-accounts", auth, getAllAccounts);
-
-// Get active accounts only (must be before /:id)
-router.get("/active", auth, getActiveAccounts);
-
-// Toggle account status (admin only) (must be before /:id)
-router.patch("/:id/toggle-status", auth, adminOnly, toggleAccountStatus);
-
-// Get account by ID
-router.get("/:id", auth, getAccountById);
-
-// Update account (admin only)
-router.put("/:id", auth, adminOnly, updateAccount);
-
-// Delete account (admin only)
-router.delete("/:id", auth, adminOnly, deleteAccount);
+router.post('/create-account', manage, v.accountRules, f.createAccount);
+router.get('/get-accounts', global('fees.read'), f.listAccounts(false));
+router.get('/active', f.listAccounts(true)); // students need these to pay
+router.get('/:id', global('fees.read'), ids('id'), f.getAccount);
+router.put('/:id', manage, ids('id'), v.accountUpdateRules, f.updateAccount);
+router.patch('/:id/toggle-status', manage, ids('id'), f.toggleAccount);
+router.delete('/:id', manage, ids('id'), f.deleteAccount);
 
 export default router;

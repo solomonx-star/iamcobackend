@@ -31,7 +31,6 @@
   "description": "Node.js Express API deployed on Vercel",
   "dependencies": {
     "bcryptjs": "^3.0.2",
-    "cloudinary": "^2.8.0",
     "compression": "^1.8.1",
     "cors": "^2.8.5",
     "cross-env": "^10.0.0",
@@ -40,10 +39,8 @@
     "express-rate-limit": "^8.1.0",
     "express-validator": "^7.2.1",
     "helmet": "^8.1.0",
-    "joi": "^18.0.1",
     "jsonwebtoken": "^9.0.2",
     "knex": "^3.3.0",
-    "mongoose": "^8.18.1",
     "morgan": "^1.10.1",
     "multer": "^2.0.2",
     "nodemailer": "^11.4.1",
@@ -51,8 +48,6 @@
     "winston": "^3.17.0"
   },
   "devDependencies": {
-    "@babel/preset-env": "^7.28.5",
-    "babel-jest": "^30.2.0",
     "eslint": "^9.35.0",
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-node": "^11.1.0",
