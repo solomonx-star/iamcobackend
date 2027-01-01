@@ -60,6 +60,32 @@ erDiagram
   users ||--o{ staff_attendance : ""
 ```
 
+Finance keeps student accounts and the ledger side by side:
+
+```mermaid
+erDiagram
+  students ||--o{ payments : makes
+  applications ||--o{ payments : makes
+  payment_providers |o--o{ payments : confirms
+  payments ||--o{ payment_events : ""
+  payments |o--o{ payment_callbacks : ""
+  payments ||--o{ fee_payments : "receipt, then any reversal"
+  fee_payments ||--o{ payment_allocations : ""
+  student_credits ||--o{ payment_allocations : ""
+  student_invoices ||--o{ payment_allocations : "settled by"
+  student_invoices ||--|{ payment_plans : ""
+  payment_plans ||--|{ plan_instalments : ""
+  scholarship_schemes ||--o{ scholarship_awards : ""
+  scholarship_awards ||--o{ student_credits : ""
+  payments ||--o{ refunds : ""
+  cashier_sessions ||--o{ payments : ""
+  journal_entries ||--|{ journal_lines : ""
+  ledger_accounts ||--o{ journal_lines : ""
+  suppliers ||--o{ payables : ""
+  payables ||--o{ voucher_lines : ""
+  payment_vouchers ||--|{ voucher_lines : ""
+```
+
 ## Rules the database itself enforces
 
 | Rule from the brief | How |
@@ -73,11 +99,15 @@ erDiagram
 | One live application per intake, one live enrolment per programme | Partial unique indexes |
 | Published marks are locked | A trigger refuses a change to a published result unless it carries an approval; the publisher cannot be the person who entered it |
 | Posted payments cannot be deleted | Invoices and fee payments are append-only. A reversal is a second, negative row tied to its approval |
+| A receipt exists only after verified payment | A trigger refuses a receipt unless its payment is successful for the same amount; one receipt per payment |
+| The ledger always balances | Deferred triggers compare debits and credits at commit, refuse a closed period and refuse edits |
+| A provider callback counts once | Unique index on provider and event id |
 | Salaries need two people | The payer cannot be the preparer; a paid or cancelled salary cannot change |
 | SLE as primary currency | Default on every money column; amounts are `numeric`, never floating point |
 
 ## Choices worth knowing
 
 - **Uploaded files are stored in PostgreSQL** (`files`). They survive redeploys on hosts without a disk and share one backup. If volume grows, `file.service.js` is the only code to change for S3-compatible storage such as MinIO.
-- **Application fees** have a small table of their own for now, because an applicant is not yet a student. They should join the invoices when the finance module is extended.
+- **Application fees** have a small table of their own, because an applicant is not yet a student. Once paid they get a payment and a receipt like any other.
+- **Receipts and settlement are separate.** `fee_payments` holds one receipt per payment; `payment_allocations` says which invoices that money, or a credit, settles. The views `invoice_balances` and `instalment_balances` give every balance.
 - **Retention periods** are not set. The brief leaves them to management.

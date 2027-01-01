@@ -26,6 +26,7 @@ import superAdminRoutes from './routes/superAdmin.route.js';
 import themeRoutes from './routes/theme.route.js';
 import uploadRoutes from './routes/upload.route.js';
 import userRoutes from './routes/user.route.js';
+import { callbackRouter, financeRouter, paymentsRouter } from './finance/routes.js';
 import { openFile } from './controllers/upload.controller.js';
 import { ids } from './validators/common.js';
 
@@ -36,6 +37,7 @@ app.set('trust proxy', Number(process.env.TRUST_PROXY || 0));
 
 app.use(helmet());
 app.use(cors({ origin: process.env.CORS_ORIGINS ? process.env.CORS_ORIGINS.split(',').map((o) => o.trim()) : true }));
+app.use('/api/v1/payments/callbacks', rateLimit({ windowMs: 60 * 1000, limit: 600 }), callbackRouter);
 app.use(json({ limit: '10mb' }));
 app.use(compression());
 if (process.env.NODE_ENV !== 'test') app.use(morgan('dev'));
@@ -58,7 +60,9 @@ app.use('/api/v1/assignment', assignmentRoutes);
 app.use('/api/v1/attendance', attendanceRoutes);
 app.use('/api/v1/class', classRoutes);
 app.use('/api/v1/fees-structure', feeStructureRoutes);
+app.use('/api/v1/finance', financeRouter);
 app.use('/api/v1/lecturer', lecturerRoutes);
+app.use('/api/v1/payments', paymentsRouter);
 app.use('/api/v1/salary', salaryRoutes);
 app.use('/api/v1/student', studentPortalRoutes);
 app.use('/api/v1/subject', subjectRoutes);
