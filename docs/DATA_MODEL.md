@@ -1,5 +1,7 @@
 # Data model
 
+Diagrams and rules. For each table and column, its access class and its retention, see [DATA_DICTIONARY.md](DATA_DICTIONARY.md).
+
 Created by the migrations in `db/migrations`, in this order: foundation, academic structure, admissions, registry, reference data.
 
 ```mermaid
@@ -238,6 +240,9 @@ Dashboards have no tables. Figures are read from the records above.
 | Classes and bookings never take the same equipment | Deferred triggers on both compare one shared pool at commit |
 | Stock cannot go below zero or change without a trace | Balances are kept by a trigger on `stock_movements`, which is append-only |
 | An order, delivery and quotation stay as recorded | Their lines are append-only; a mistaken receipt is reversed, not edited |
+| Imported records keep their origin | Opening balances, prior results and old registers point at their import, which needs two people to load and to undo |
+| Fees bill only once approved | `class_fees` and `fee_structures` in use carry an approval |
+| A parent or sponsor sees nothing by default | Active access needs an accepted invitation; the invitation code is stored as a hash |
 | SLE as primary currency | Default on every money column; amounts are `numeric`, never floating point |
 
 ## Choices worth knowing
@@ -245,4 +250,5 @@ Dashboards have no tables. Figures are read from the records above.
 - **Uploaded files are stored in PostgreSQL** (`files`). They survive redeploys on hosts without a disk and share one backup. If volume grows, `file.service.js` is the only code to change for S3-compatible storage such as MinIO.
 - **Application fees** have a small table of their own, because an applicant is not yet a student. Once paid they get a payment and a receipt like any other.
 - **Receipts and settlement are separate.** `fee_payments` holds one receipt per payment; `payment_allocations` says which invoices that money, or a credit, settles. The views `invoice_balances` and `instalment_balances` give every balance.
+- **Results from before this system** are in `prior_results`, apart from `results`, because no gradebook or approval stands behind them here.
 - **Retention periods** are not set. The brief leaves them to management.

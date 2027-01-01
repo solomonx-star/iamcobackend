@@ -4,6 +4,7 @@ import db from '../src/config/db.js';
 import { sendFeeReminders } from '../src/finance/adjustments.js';
 import { checkWaitingPayments } from '../src/finance/payments.js';
 import { checkWaitingRefunds } from '../src/finance/refunds.js';
+import { runJob } from '../src/monitoring/jobRuns.js';
 import { endDueAccess } from '../src/hr/lifecycle.js';
 import { expireHolds, remindBorrowers } from '../src/resources/library.js';
 import { planScheduledWork } from '../src/resources/maintenance.js';
@@ -28,11 +29,10 @@ const jobs = {
   'similarity checks': runSimilarityChecks,
   'group messages released': releaseBroadcasts, 'messages processed': () => sendQueued(500),
 };
-// One failing job must not stop the rest.
 for (const [name, run] of Object.entries(jobs)) {
-  try {
-    console.log(`${name}: ${JSON.stringify(await run())}`);
-  } catch (error) {
+  const { ok, result, error } = await runJob(name, run);
+  if (ok) console.log(`${name}: ${JSON.stringify(result)}`);
+  else {
     console.error(`${name} failed: ${error.message}`);
     process.exitCode = 1;
   }

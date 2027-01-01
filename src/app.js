@@ -2,9 +2,9 @@ import express, { json } from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
 import compression from 'compression';
-import morgan from 'morgan';
 import { rateLimit } from 'express-rate-limit';
 import db from './config/db.js';
+import { metrics, watchRequests } from './monitoring/metrics.js';
 import errorHandler from './middlewares/errorHandler.js';
 import academicsRoutes from './routes/academics.route.js';
 import accountRoutes from './routes/account.route.js';
@@ -50,12 +50,12 @@ const app = express();
 // Number of proxies in front of the app. Without it every visitor shares one address and one rate limit.
 app.set('trust proxy', Number(process.env.TRUST_PROXY || 0));
 
+app.use(watchRequests);
 app.use(helmet());
 app.use(cors({ origin: process.env.CORS_ORIGINS ? process.env.CORS_ORIGINS.split(',').map((o) => o.trim()) : true }));
 app.use('/api/v1/payments/callbacks', rateLimit({ windowMs: 60 * 1000, limit: 600 }), callbackRouter);
 app.use(json({ limit: '10mb' }));
 app.use(compression());
-if (process.env.NODE_ENV !== 'test') app.use(morgan('dev'));
 app.use(rateLimit({ windowMs: 15 * 60 * 1000, limit: Number(process.env.RATE_LIMIT_MAX || 2000) }));
 
 app.get('/', (req, res) => res.json({ message: 'API is running' }));
@@ -63,6 +63,8 @@ app.get('/health', async (req, res) => {
   await db.raw('select 1');
   res.json({ status: 'ok' });
 });
+
+app.get('/metrics', metrics);
 
 app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/super-admin', superAdminRoutes);

@@ -32,6 +32,15 @@ For whoever builds the front end. Every path starts with `/api/v1`.
 
 A refused staff request carries `code: "mfa_setup_required"` when two-step sign-in is the only thing missing. Every role needs it except `lecturer` and `librarian`. Anyone may turn it on. Five wrong codes lock the second step for 15 minutes.
 
+## Mobile number
+
+| Route | Body | Result |
+|---|---|---|
+| `POST /auth/phone/send-code` | none | Sends a code to the number on the profile. **409 until a text message provider is connected.** At most 5 a day |
+| `POST /auth/phone/verify` | `code` | Works for 10 minutes, and only for the number it was sent to |
+
+`GET /auth/me` returns `phoneVerified`. It turns false when the number changes. An applicant can submit with a verified email address or a verified number.
+
 ## Messages
 
 | Route | Who | Notes |
@@ -39,9 +48,10 @@ A refused staff request carries `code: "mfa_setup_required"` when two-step sign-
 | `GET /notifications/mine?unread=true` | Everyone | Inbox, with `unread` count |
 | `POST /notifications/mine/:id/read`, `POST /notifications/mine/read` | Everyone | One, or all |
 | `GET, PUT /notifications/preferences` | Everyone | `{ category, email }`. Only rows with `canChange: true` can change |
-| `GET, PUT /consents/mine` | Everyone | `{ purpose, granted, details? }` for `sponsor_access`, `photo_testimonial`, `alumni_contact` |
+| `GET, PUT /consents/mine` | Everyone | `{ purpose, granted, details? }` for `sponsor_access`, `photo_testimonial`, `alumni_contact`. Withdrawing `sponsor_access` ends every parent or sponsor view at once; see [SPONSOR_ACCESS.md](SPONSOR_ACCESS.md) |
 | `GET /notifications` | `messages.read` | Delivery log. Filters: `status` `channel` `category` `recipient` `broadcastId`. Message text is left out |
 | `GET /notifications/channels` | `messages.read` | Which channels are connected |
+| `GET /integrations` | `messages.read` | The same for payments, similarity checking and online classes |
 | `POST /notifications/:id/retry` | `messages.read` | A failed message |
 | `GET /message-templates` | Staff | Approved wording |
 | `POST /message-templates`, `PATCH /message-templates/:id` | `templates.manage` | Goes for approval. The live wording stays until then |

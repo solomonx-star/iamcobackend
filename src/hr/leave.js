@@ -1,7 +1,7 @@
 // Leave. The reason for an absence stays in the request: approvals, messages, audit and the timetable carry dates only.
 import db from '../config/db.js';
 import { addDays, fullNameSql, lock, thisYear, today } from '../finance/common.js';
-import { can, scopeQuery } from '../services/access.service.js';
+import { scopeQuery } from '../services/access.service.js';
 import { registerApproval, requestApproval } from '../services/approval.service.js';
 import { audit } from '../services/audit.service.js';
 import { saveFile } from '../services/file.service.js';

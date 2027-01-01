@@ -7,7 +7,6 @@ const decide = async (user, kind, approve = true) => api(user).post(`/approvals/
 const set = (key, value) => db('settings').where({ key }).update({ value: JSON.stringify(value) });
 const held = async (campus = main) => (await db('stock_balances').where({ item_id: paper.id, campus_id: campus.id }).first()).quantity;
 const ask = (lines, extra = {}) => api(lecturer).post('/procurement/requisitions', { campusId: main.id, departmentId: dept.id, title: 'Supplies', reason: 'New term', lines, ...extra });
-const approveAll = async () => { expectOk(await decide(hod, 'requisition.department')); expectOk(await decide(finance, 'requisition.finance')); };
 
 beforeAll(async () => {
   await resetDb();

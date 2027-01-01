@@ -17,7 +17,7 @@ const errorHandler = (err, req, res, next) => {
   if (res.headersSent) return next(err);
   const pg = PG[err.code];
   const status = pg?.[0] ?? err.status ?? (err.name === 'MulterError' ? 400 : 500);
-  if (status >= 500) logger.error(err.stack || err);
+  if (status >= 500) logger.error(`${req.id ?? ''} ${err.stack || err}`.trim());
   res.status(status).json({
     success: false,
     message: status >= 500 ? 'Server Error' : pg ? (pg[1] ?? err.message.split(' - ').pop()) : err.message,

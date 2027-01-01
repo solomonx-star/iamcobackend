@@ -154,7 +154,8 @@ Reports with rows take `format=csv` or `format=pdf`. There is no Excel file, but
 
 | Request | Permission | Starting roles |
 |---|---|---|
-| Fee schedule | `approve.fee_schedule` | Principal, Finance Manager |
+| Fee schedule, and the fees and fee structures of the original screens | `approve.fee_schedule` | Principal, Finance Manager |
+| Balances brought forward from the old books ([IMPORTS.md](IMPORTS.md)) | `approve.journal` | Principal, Finance Manager |
 | Credit, credit reversal, payment plan, financial hold | `approve.fee_adjustment` | Principal, Finance Manager |
 | Payment reversal | `approve.payment_reversal` | Principal, Finance Manager |
 | Refund | `approve.refund` | Principal, Finance Manager. The person who pays it must be someone else |
@@ -180,7 +181,7 @@ Reports with rows take `format=csv` or `format=pdf`. There is no Excel file, but
 ## Known limits
 
 - **Holds stop three services:** `registration` (new course registrations), `transcript` and `certificate`. A hold on any other service named in the policy is recorded but stops nothing.
-- The template's own fee structures (`/fees-structure` and `/admin/fees`) still bill without an approval. Use schedules for official fees.
+- A one-off invoice (`POST /finance/invoices`) bills at once, without a second person. It is audited.
 - A salary posts its net amount against "Bank, account not stated", because the template does not record which account paid. Deductions owed to an authority are not posted separately until the College approves its payroll rules.
 - The QuickBooks and Xero files follow their published import columns. They have not been loaded into a real account, so check one against the College's own template first. Accounts must exist there with the same names or codes.
 - One currency, SLE. A provider report in another currency waits for a person.

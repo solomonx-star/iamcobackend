@@ -1,7 +1,7 @@
 // Announcements, discussions, questions and polls inside a subject.
 import db from '../config/db.js';
 import HttpError from '../utils/httpError.js';
-import { out, outAll, paginate, pick } from '../utils/rows.js';
+import { out, paginate, pick } from '../utils/rows.js';
 import { audit } from './audit.service.js';
 import { assertModule } from './coursePage.service.js';
 import { enterAsLearner, enterAsTeacher, enterSubject, personName, tellLearners, tellTeachers, tellUser } from './subjectAccess.service.js';

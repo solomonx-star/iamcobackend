@@ -31,6 +31,7 @@ Everything is under `/api/v1`, needs `Authorization: Bearer <token>` and answers
 | `POST /sessions/series/:seriesId/cancel` | Cancel what is left: `reason`, `from` |
 | `GET, PATCH /sessions/:id` | Read or change. The session's lecturer may change `title` and `meetingLink` |
 | `POST /sessions/:id/cancel` | `reason`. Frees the room and tells the class |
+| `POST /sessions/:id/meeting` | Makes the online class and saves its link. 409 when no video service is connected (`GET /integrations`); paste a link into `meetingLink` instead |
 | `POST /sessions/:id/join` | Student opens the online class. Returns `meetingLink` and a `notice` to show: the lecturer sees who opened it |
 | `GET /sessions/:id/register` | The class list with saved marks, for calling the register |
 | `PUT /sessions/:id/delivery` | What was taught: `taughtMinutes` `deliveryNote` `activities` `lessons[{lessonId, completed}]` |
@@ -89,6 +90,8 @@ Create with `POST /assignment/create-assignment`. New optional fields: `opensAt`
 | `GET, PUT /subjects/:id/groups` | Saves the whole list: `groups[{id?, name, studentIds}]` |
 | `POST /assignments/:id/peer-reviews`, `GET /peer-reviews/me`, `PUT, PATCH /peer-reviews/:id`, `GET /submissions/:id/peer-reviews` | Share out, write, hide and read reviews. They never change a mark |
 | `GET /subjects/:id/integrity-flags`, `POST /integrity-flags`, `POST /integrity-flags/:id/close` | Concerns about a piece of work |
+
+`GET, POST /submission/:id/similarity-checks`: the lecturer sends the current version to an outside similarity service (202) and reads `status` `percentage` `reportUrl` later. 409 when none is connected. The student's name is not sent. The result decides nothing: a lecturer who is worried raises an integrity flag.
 
 ### Quizzes
 
