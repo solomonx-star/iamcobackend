@@ -1,0 +1,61 @@
+# A full copy of the system for trying things out, on one machine. Everything in it is open source.
+#   cp .env.staging.example .env.staging     and fill in the secrets
+#   docker compose --env-file .env.staging -f compose.staging.yml up -d --build
+# It listens on this machine only. Put the host's own HTTPS proxy in front of port 8080 to share it. See docs/DEPLOYMENT.md.
+name: iamco-staging
+
+x-app: &app
+  build: .
+  image: iamco-api:staging
+  env_file: .env.staging
+  environment: &env
+    NODE_ENV: staging
+    PORT: 8080
+    DATABASE_URL: postgres://iamco:${POSTGRES_PASSWORD:?}@db:5432/iamco
+    SMTP_HOST: mail # every message stops in the test mailbox, so staging never writes to real people
+    SMTP_PORT: 1025
+  restart: unless-stopped
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: iamco
+      POSTGRES_DB: iamco
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+    command: postgres -c max_locks_per_transaction=256
+    volumes: ["db:/var/lib/postgresql/data"]
+    healthcheck: { test: ["CMD", "pg_isready", "-U", "iamco"], interval: 5s, timeout: 3s, retries: 20 }
+    restart: unless-stopped
+  migrate:
+    <<: *app
+    command: npx knex migrate:latest
+    restart: "no"
+    depends_on: { db: { condition: service_healthy } }
+  api:
+    <<: *app
+    ports: ["127.0.0.1:8080:8080"]
+    depends_on: { migrate: { condition: service_completed_successfully } }
+  jobs:
+    <<: *app
+    command: sh -c "while true; do node scripts/runJobs.js; sleep 300; done"
+    healthcheck: { disable: true }
+    depends_on: { migrate: { condition: service_completed_successfully } }
+  mail: # test mailbox at http://localhost:8025
+    image: axllent/mailpit:latest
+    ports: ["127.0.0.1:8025:8025"]
+    restart: unless-stopped
+  prometheus: # figures and alerts at http://localhost:9090
+    image: prom/prometheus:latest
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=30d"]
+    volumes:
+      - ./ops/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./ops/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus:/prometheus
+    secrets: [metrics_token]
+    ports: ["127.0.0.1:9090:9090"]
+    restart: unless-stopped
+
+secrets:
+  metrics_token: { environment: METRICS_TOKEN }
+volumes: { db: {}, prometheus: {} }

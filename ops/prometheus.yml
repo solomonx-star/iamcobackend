@@ -1,0 +1,9 @@
+global: { scrape_interval: 30s, evaluation_interval: 30s }
+rule_files: [alerts.yml]
+# To be told about alerts by email or chat, run Alertmanager and name it here.
+# alerting: { alertmanagers: [{ static_configs: [{ targets: ["alertmanager:9093"] }] }] }
+scrape_configs:
+  - job_name: iamco-api
+    metrics_path: /metrics
+    authorization: { credentials_file: /run/secrets/metrics_token }
+    static_configs: [{ targets: ["api:8080"] }]

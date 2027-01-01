@@ -1,5 +1,6 @@
 import { randomBytes } from 'crypto';
 import db from '../config/db.js';
+import { assertNotHeld } from '../finance/adjustments.js';
 import HttpError from '../utils/httpError.js';
 import { like, paginate, pick } from '../utils/rows.js';
 import { assertCan, can, scopeQuery } from './access.service.js';
@@ -311,6 +312,7 @@ export const registerCourse = (actor, enrolmentId, { offeringId, overrideReason 
   const own = await assertEnrolmentAccess(trx, actor, e, 'courses.register');
   if (own && overrideReason) throw new HttpError(403, 'Only staff can override registration rules');
   if (e.status !== 'active') throw new HttpError(409, 'Only an active enrolment can register for courses');
+  await assertNotHeld(trx, e.student_id, 'registration');
 
   const o = await trx('course_offerings').where({ id: offeringId }).forUpdate().first();
   if (!o || o.status !== 'open') throw new HttpError(409, 'This course is not open for registration');
@@ -336,7 +338,8 @@ export const registerCourse = (actor, enrolmentId, { offeringId, overrideReason 
   const term = await trx('academic_terms').where({ id: o.term_id }).first();
   const now = new Date();
   if (now < term.registration_opens_at || now > term.registration_closes_at) broken.push('Registration is closed for this term');
-  const passed = regs.filter((r) => r.status === 'completed').map((r) => r.course_id);
+  const passed = regs.filter((r) => r.status === 'completed').map((r) => r.course_id)
+    .concat(await trx('prior_results').where({ enrolment_id: e.id, passed: true }).whereNull('withdrawn_at').pluck('course_id'));
   const missing = cc.prerequisite_course_ids.filter((id) => !passed.includes(id));
   if (missing.length) broken.push(`Prerequisites not completed: ${(await trx('courses').whereIn('id', missing).pluck('code')).join(', ')}`);
   const { n } = await trx('course_registrations').where({ offering_id: o.id }).whereNot('status', 'dropped').count({ n: '*' }).first();

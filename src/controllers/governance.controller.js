@@ -50,10 +50,32 @@ export const updateInstitution = async (req, res) => {
 export const listSettings = async (req, res) => res.json({ data: outAll(await db('settings').orderBy('key')) });
 
 const numberOrNull = (v) => v === null || (typeof v === 'number' && v > 0);
-const SETTING_RULES = {
+const monthsOrNull = (v) => v === null || (Number.isInteger(v) && v >= 1 && v <= 1200);
+// Other modules add rules for their own settings with Object.assign.
+export const SETTING_RULES = {
+  'privacy.response_days': (v) => Number.isInteger(v) && v > 0 && v <= 365,
+  'retention.leads_months': monthsOrNull,
+  'retention.web_events_months': monthsOrNull,
+  'placements.max_daily_hours': (v) => typeof v === 'number' && v > 0 && v <= 24,
+  'placements.log_within_days': (v) => v === null || (Number.isInteger(v) && v >= 0 && v <= 365),
+  'placements.evaluation_link_days': (v) => Number.isInteger(v) && v >= 1 && v <= 180,
+  'placements.evaluation_criteria': (v) => Array.isArray(v) && v.length > 0 && v.length <= 20 && v.every((c) => /^\w{1,50}$/.test(c?.key) && typeof c.label === 'string' && c.label.trim()) && new Set(v.map((c) => c.key)).size === v.length,
+  'verifications.student_consent_days': (v) => Number.isInteger(v) && v >= 1 && v <= 180,
+  'quality.remind_days': (v) => Number.isInteger(v) && v >= 1 && v <= 180,
+  'reporting.minimum_group': (v) => Number.isInteger(v) && v >= 1 && v <= 50,
+  'reporting.room_hours': (v) => v?.hoursPerDay > 0 && v.hoursPerDay <= 24 && Array.isArray(v.weekdays) && v.weekdays.length > 0 && v.weekdays.every((d) => Number.isInteger(d) && d >= 1 && d <= 7) && new Set(v.weekdays).size === v.weekdays.length,
   'offer.accept_days': (v) => Number.isInteger(v) && v > 0,
   'admissions.separate_decider': (v) => typeof v === 'boolean',
   'registration.max_credits': numberOrNull,
+  'fees.student_categories': (v) => Array.isArray(v) && v.includes('standard') && v.every((c) => typeof c === 'string' && c.trim()),
+  'fees.invoice_due_days': (v) => Number.isInteger(v) && v >= 0 && v <= 365,
+  'fees.reminder_days_before': (v) => Number.isInteger(v) && v >= 0 && v <= 60,
+  'fees.late_penalty': (v) => v === null || (['fixed', 'percent'].includes(v?.type) && v.value > 0 && (v.type === 'fixed' || v.value <= 100) && Number.isInteger(v.graceDays) && v.graceDays >= 0),
+  'fees.hold_policy': (v) => v === null || (Array.isArray(v?.services) && v.services.length > 0 && v.services.every((s) => typeof s === 'string' && s)),
+  'payments.expire_minutes': (v) => Number.isInteger(v) && v >= 5,
+  'budgets.control': (v) => ['off', 'warn', 'block'].includes(v),
+  'accounting.source_of_truth': (v) => ['undecided', 'portal', 'external'].includes(v),
+  'accounting.xero_tax_rate': (v) => typeof v === 'string' && v.length > 0,
   'attendance.exam_threshold': (v) => typeof v === 'number' && v >= 0 && v <= 100,
   'results.separate_approver': (v) => typeof v === 'boolean',
   'documents.signatories': (v) => Array.isArray(v) && v.length <= 6 && v.every((p) => typeof p?.name === 'string' && p.name.trim() && typeof p.title === 'string' && p.title.trim()),

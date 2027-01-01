@@ -1,7 +1,7 @@
 // Rules for the template's own modules: teaching, fees, payroll and themes.
 import { body, param, query } from 'express-validator';
 import { COLOURS } from '../controllers/theme.controller.js';
-import { bool, check, date, dateTime, list, oneOf, optDate, optList, optText, optUuid, text, uuid } from './common.js';
+import { bool, check, date, dateTime, list, oneOf, optDate, optDateTime, optList, optText, optUuid, text, uuid } from './common.js';
 
 const number = (f, { min = 0, max = 999_999_999_999 } = {}) => body(f).isFloat({ min, max }).withMessage(`${f} must be a number from ${min}`).toFloat();
 const optNumber = (f, range) => number(f, range).optional({ values: 'null' });
@@ -29,7 +29,7 @@ export const classStudentRules = check(uuid('classId'), uuid('studentId'));
 export const subjectRules = check(text('name', 200), uuid('classId'), optUuid('lecturerId'), optText('code', 50), optNumber('totalMarks', { min: 1, max: 1000 }));
 export const subjectLecturerRules = check(uuid('subjectId'), uuid('lecturerId'));
 
-export const attendanceRules = check(optUuid('classId'), optUuid('subjectId'), date('date'), list('records'), body('records').notEmpty().withMessage('records cannot be empty'),
+export const attendanceRules = check(optUuid('classId'), optUuid('subjectId'), optUuid('sessionId'), body('date').if(body('sessionId').not().exists({ values: 'null' })).isDate({ format: 'YYYY-MM-DD', strictMode: true }).withMessage('date must be a date (YYYY-MM-DD)'), list('records'), body('records').notEmpty().withMessage('records cannot be empty'),
   uuid('records.*.studentId'), oneOf('records.*.status', ['present', 'absent', 'late', 'excused', 'online']));
 export const correctionRules = check(uuid('studentId'), oneOf('status', ['present', 'absent', 'late', 'excused', 'online']), text('reason'));
 export const classQuery = check(...queryIds('classId', 'subjectId', 'termId'), ...queryDates('date', 'from', 'to'));
@@ -38,11 +38,18 @@ export const staffAttendanceRules = check(date('date'), list('records'), body('r
   uuid('records.*.lecturerId'), oneOf('records.*.status', ['present', 'absent', 'leave']));
 export const staffAttendanceQuery = check(query('lecturerId').isUUID().withMessage('lecturerId is required'), ...queryDates('from', 'to'));
 
+const assignmentExtras = [optLink('attachmentUrl'), optText('attachmentName', 300), optUuid('moduleId'), optUuid('fileId'), optDateTime('opensAt'), optDateTime('acceptsUntil'),
+  number('latePenaltyPerDay', { max: 100 }).optional(), number('latePenaltyMax', { max: 100 }).optional(), body('maxSubmissions').optional({ values: 'null' }).isInt({ min: 1, max: 50 }).withMessage('maxSubmissions must be from 1 to 50').toInt(),
+  ...['isGroupWork', 'needsOriginality', 'holdMarks'].map((f) => bool(f).optional()), body('rubric').optional({ values: 'null' }).isArray({ min: 1, max: 30 }).withMessage('rubric must be a list of 1 to 30 lines'),
+  text('rubric.*.key', 50), text('rubric.*.title', 300), optText('rubric.*.description', 2000), number('rubric.*.marks', { min: 0.01, max: 1000 })];
 export const assignmentRules = check(text('title', 300), optText('description', 20000), uuid('subjectId'), dateTime('dueDate'), optNumber('totalMarks', { min: 1, max: 1000 }),
-  optLink('attachmentUrl'), optText('attachmentName', 300));
-export const submissionRules = check(uuid('assignmentId'), optLink('fileUrl'), optText('content', 50000));
-export const resubmitRules = check(optLink('fileUrl'), optText('content', 50000));
-export const gradeRules = check(number('score', { max: 1000 }), optText('feedback', 5000));
+  ...assignmentExtras);
+export const assignmentUpdateRules = check(text('title', 300).optional(), optText('description', 20000), dateTime('dueDate').optional(), number('totalMarks', { min: 1, max: 1000 }).optional(), ...assignmentExtras);
+const handIn = [optLink('fileUrl'), optUuid('fileId'), optText('content', 50000), optUuid('clientRef'), bool('originalityAccepted').optional()];
+export const submissionRules = check(uuid('assignmentId'), ...handIn);
+export const resubmitRules = check(...handIn);
+export const gradeRules = check(optNumber('score', { max: 1000 }), optText('feedback', 5000), optList('rubricScores', 30), text('rubricScores.*.key', 50), number('rubricScores.*.marks', { max: 1000 }),
+  optText('rubricScores.*.comment', 2000), bool('waivePenalty').optional(), bool('onlyThisStudent').optional());
 
 export const marksRules = check(uuid('studentId'), uuid('subjectId'), optUuid('classId'), optUuid('termId'), number('marksObtained', { max: 1000 }));
 export const publishRules = check(uuid('classId'), optUuid('termId'));
@@ -55,9 +62,9 @@ export const billClassRules = check(uuid('classId'), optList('fees', 100), body(
 export const billStudentRules = check(uuid('studentId'), optUuid('feeStructureId'), optUuid('termId'));
 const particulars = [text('particulars.*.label', 200), number('particulars.*.amount')];
 export const structureRules = check(oneOf('category', ['all', 'class', 'student']), list('particulars', 100), body('particulars').notEmpty().withMessage('particulars cannot be empty'),
-  ...particulars, optUuid('classId'), optUuid('studentId'));
+  ...particulars, optUuid('classId'), optUuid('studentId'), optText('reason'));
 export const structureUpdateRules = check(body('category').optional().isIn(['all', 'class', 'student']).withMessage('Invalid category'), optList('particulars', 100),
-  body('particulars').optional().notEmpty().withMessage('particulars cannot be empty'), ...particulars, optUuid('classId'), optUuid('studentId'));
+  body('particulars').optional().notEmpty().withMessage('particulars cannot be empty'), ...particulars, optUuid('classId'), optUuid('studentId'), optText('reason'));
 export const paymentRules = check(number('amount', { min: 0.01 }), oneOf('method', ['cash', 'bank_transfer', 'card', 'mobile_money', 'cheque']), optUuid('invoiceId'),
   optText('reference', 200), optText('notes'));
 export const reasonRules = check(text('reason'));

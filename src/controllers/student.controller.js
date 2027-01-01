@@ -48,11 +48,11 @@ export const previewImport = async (req, res) => {
   res.status(201).json({ data: out(batch) });
 };
 export const listImports = async (req, res) => {
-  const page = await paginate(db('import_batches').select('*'), req.query, [{ column: 'created_at', order: 'desc' }]);
+  const page = await paginate(db('import_batches').where({ kind: 'students' }).select('*'), req.query, [{ column: 'created_at', order: 'desc' }]);
   res.json({ ...page, data: outAll(page.data) });
 };
 export const getImport = async (req, res) => {
-  const batch = await db('import_batches').where({ id: req.params.id }).first();
+  const batch = await db('import_batches').where({ id: req.params.id, kind: 'students' }).first();
   if (!batch) throw new HttpError(404, 'Import not found');
   res.json({ data: { ...out(batch), rows: outAll(await db('import_rows').where({ batch_id: batch.id }).orderBy('row_number')) } });
 };

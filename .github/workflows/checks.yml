@@ -1,0 +1,44 @@
+name: Checks
+on:
+  pull_request:
+  push: { branches: [main] }
+permissions: { contents: read }
+concurrency: { group: "checks-${{ github.ref }}", cancel-in-progress: true }
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: iamco, POSTGRES_PASSWORD: iamco, POSTGRES_DB: iamco_test }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U iamco" --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      TEST_DATABASE_URL: postgres://iamco:iamco@localhost:5432/iamco_test
+      DATABASE_URL: postgres://iamco:iamco@localhost:5432/iamco_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run lint
+      - name: Give PostgreSQL room for dropping the whole schema
+        run: |
+          psql "$DATABASE_URL" -c "ALTER SYSTEM SET max_locks_per_transaction = 256"
+          docker restart "${{ job.services.postgres.id }}"
+          until psql "$DATABASE_URL" -c "select 1"; do sleep 1; done
+      - name: Migrations go up, down and up again
+        run: npx knex migrate:latest && npx knex migrate:rollback --all && npx knex migrate:latest
+      - name: The data dictionary matches the database
+        run: npm run docs:dictionary && git diff --exit-code docs/DATA_DICTIONARY.md
+      - run: npm test
+      - name: Known weaknesses in what production uses
+        run: npm audit --omit=dev --audit-level=high
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t iamco-api .

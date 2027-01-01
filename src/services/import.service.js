@@ -64,7 +64,7 @@ export const previewImport = (actor, { fileName, rows }) => db.transaction(async
 
 const lockBatch = async (trx, actor, id, status) => {
   assertCan(actor, 'imports.manage', {});
-  const batch = await trx('import_batches').where({ id }).forUpdate().first();
+  const batch = await trx('import_batches').where({ id, kind: 'students' }).forUpdate().first();
   if (!batch) throw new HttpError(404, 'Import not found');
   if (batch.status !== status) throw new HttpError(409, `This import is ${batch.status.replace('_', ' ')}`);
   return batch;

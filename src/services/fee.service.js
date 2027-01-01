@@ -1,10 +1,12 @@
 import db from '../config/db.js';
 import HttpError from '../utils/httpError.js';
 import { out, paginate, pick } from '../utils/rows.js';
-import { assertCan, can } from './access.service.js';
+import { can } from './access.service.js';
 import { registerApproval, requestApproval } from './approval.service.js';
 import { audit } from './audit.service.js';
-import { nextNumber } from './settings.service.js';
+import { lockStudent, sle } from '../finance/common.js';
+import { issueInvoice } from '../finance/invoices.js';
+import * as finance from '../finance/payments.js';
 
 // ---- Fee items and class fees ----
 
@@ -17,20 +19,49 @@ export const createFeeItems = (actor, fees) => db.transaction(async (trx) => {
 });
 export const listFeeItems = async () => (await db('fee_items').orderBy('title')).map(out);
 
-export const setClassFees = (actor, classId, fees) => db.transaction(async (trx) => {
-  if (!(await trx('class_groups').where({ id: classId }).forUpdate().first('id'))) throw new HttpError(404, 'Class not found');
-  const before = await trx('class_fees').where({ class_id: classId });
-  await trx('class_fees').where({ class_id: classId }).del();
-  await trx('class_fees').insert(fees.map((f) => ({ class_id: classId, fee_item_id: f.fee, amount: f.amount })));
-  await audit(trx, actor, 'class_fees.set', 'class', classId, { before, after: { fees } });
+const noPending = async (trx, kind, entityId) => {
+  if (await trx('approval_requests').where({ kind, entity_id: entityId, status: 'pending' }).first('id')) throw new HttpError(409, 'A change to these fees already waits for approval');
+};
+
+// Bills the class now when the fees are the approved ones. New or changed fees first go to a second person.
+export const assignClassFees = (actor, { classId, fees, feeStructureId, termId }) => db.transaction(async (trx) => {
+  const group = await trx('class_groups').where({ id: classId }).forUpdate().first('id', 'name');
+  if (!group) throw new HttpError(404, 'Class not found');
+  if (!fees) return billClass(trx, actor, { classId, feeStructureId, termId });
+  if (new Set(fees.map((f) => f.fee)).size !== fees.length) throw new HttpError(400, 'A fee is listed twice');
+  const approved = await trx('class_fees').where({ class_id: classId }).whereNotNull('approval_id');
+  const same = approved.length === fees.length && fees.every((f) => approved.some((a) => a.fee_item_id === f.fee && a.amount === Number(f.amount)));
+  if (same) return billClass(trx, actor, { classId, feeStructureId, termId });
+  await noPending(trx, 'class_fees.approve', classId);
+  const titles = new Map((await trx('fee_items').whereIn('id', fees.map((f) => f.fee))).map((f) => [f.id, f.title]));
+  if (titles.size !== fees.length) throw new HttpError(400, 'Unknown fee');
+  const lines = fees.map((f) => ({ fee: f.fee, title: titles.get(f.fee), amount: Number(f.amount) }));
+  const total = sumOf(lines);
+  return { approval: await requestApproval(trx, actor, {
+    kind: 'class_fees.approve', entityType: 'class', entityId: classId, reason: `Fees for class ${group.name}: ${sle(total)}`,
+    payload: { className: group.name, fees: lines, total, feeStructureId: feeStructureId ?? null, termId: termId ?? null },
+  }) };
+});
+registerApproval('class_fees.approve', {
+  permission: 'approve.fee_schedule',
+  apply: async (trx, r, actor) => {
+    const { fees, feeStructureId, termId } = r.payload;
+    await trx('class_groups').where({ id: r.entity_id }).forUpdate().first('id');
+    const before = await trx('class_fees').where({ class_id: r.entity_id });
+    await trx('class_fees').where({ class_id: r.entity_id }).del();
+    await trx('class_fees').insert(fees.map((f) => ({ class_id: r.entity_id, fee_item_id: f.fee, amount: f.amount, approval_id: r.id })));
+    await audit(trx, actor, 'class_fees.set', 'class', r.entity_id, { before, after: { fees } });
+    await billClass(trx, actor, { classId: r.entity_id, feeStructureId, termId });
+  },
 });
 
 // ---- Fee structures ----
 
 const structureQuery = (conn = db) => conn('fee_structures as f').leftJoin('class_groups as c', 'c.id', 'f.class_id').leftJoin('students as s', 's.id', 'f.student_id')
-  .leftJoin('persons as p', 'p.id', 's.person_id').whereNull('f.archived_at')
+  .leftJoin('persons as p', 'p.id', 's.person_id').whereNull('f.archived_at').whereNot('f.category', 'schedule') // approved schedules: src/finance
   .select('f.*', 'c.name as class_name', conn.raw("p.first_name || ' ' || p.last_name as student_name"))
-  .select(conn.raw('EXISTS (SELECT 1 FROM student_invoices i WHERE i.fee_structure_id = f.id) AS is_assigned'));
+  .select(conn.raw('EXISTS (SELECT 1 FROM student_invoices i WHERE i.fee_structure_id = f.id) AS is_assigned'))
+  .select(conn.raw("(SELECT a.id FROM approval_requests a WHERE a.kind = 'fee_structure.approve' AND a.entity_id = f.id AND a.status = 'pending') AS pending_approval_id"));
 const structureView = ({ class_name, student_name, ...f }) => ({
   ...out(f), classId: f.class_id && { _id: f.class_id, name: class_name }, studentId: f.student_id && { _id: f.student_id, fullName: student_name },
 });
@@ -45,7 +76,7 @@ const structureRow = (b, old = {}) => {
   const student_id = category === 'student' ? b.studentId ?? old.student_id : null;
   if (category === 'class' && !class_id) throw new HttpError(400, 'classId is required for class category');
   if (category === 'student' && !student_id) throw new HttpError(400, 'studentId is required for student category');
-  const particulars = (b.particulars ?? old.particulars).map((p) => ({ label: p.label.trim(), amount: Number(p.amount) }));
+  const particulars = (b.particulars ?? old.particulars).map((p) => ({ label: p.label.trim(), amount: Number(p.amount), ...(p.feeType ? { feeType: p.feeType } : {}) }));
   return { category, class_id, student_id, particulars: JSON.stringify(particulars), total_amount: sumOf(particulars) };
 };
 // Adds in cents, so that 0.1 + 0.2 is 0.3.
@@ -58,21 +89,44 @@ export const listStructures = async (f) => {
   return { ...page, data: page.data.map(structureView) };
 };
 export const getStructure = async (id) => structureView(await loadStructure(db, id));
+const askApproval = (trx, actor, f, reason, change = null) => requestApproval(trx, actor, {
+  kind: 'fee_structure.approve', entityType: 'fee_structure', entityId: f.id, reason,
+  payload: { change, particulars: change ? JSON.parse(change.particulars) : f.particulars, total: change?.total_amount ?? f.total_amount, previousTotal: change ? f.total_amount : null },
+});
 export const createStructure = (actor, b) => db.transaction(async (trx) => {
-  const [f] = await trx('fee_structures').insert({ ...structureRow(b), created_by: actor.id }).returning('*');
+  const [f] = await trx('fee_structures').insert({ ...structureRow(b), status: 'submitted', created_by: actor.id }).returning('*');
   await audit(trx, actor, 'fee_structure.created', 'fee_structure', f.id, { after: f });
+  await askApproval(trx, actor, f, b.reason || 'New fee structure');
   return structureView(await loadStructure(trx, f.id));
 });
-// Invoices already issued keep the amounts they were issued with.
+// An approved structure keeps its amounts until the change is approved. Invoices already issued never change.
 export const updateStructure = (actor, id, b) => db.transaction(async (trx) => {
+  await trx('fee_structures').where({ id }).forUpdate().first('id');
   const before = await loadStructure(trx, id);
-  await trx('fee_structures').where({ id }).update(structureRow(b, before));
-  const after = await loadStructure(trx, id);
-  await audit(trx, actor, 'fee_structure.updated', 'fee_structure', id, { before, after });
-  return structureView(after);
+  await noPending(trx, 'fee_structure.approve', id);
+  const change = structureRow(b, before);
+  if (before.status === 'active') {
+    await askApproval(trx, actor, before, b.reason || 'Change to a fee structure', change);
+  } else {
+    const [f] = await trx('fee_structures').where({ id }).update({ ...change, status: 'submitted' }).returning('*');
+    await audit(trx, actor, 'fee_structure.updated', 'fee_structure', id, { before, after: f });
+    await askApproval(trx, actor, f, b.reason || 'New fee structure');
+  }
+  return structureView(await loadStructure(trx, id));
+});
+registerApproval('fee_structure.approve', {
+  permission: 'approve.fee_schedule',
+  apply: async (trx, r, actor) => {
+    const before = await loadStructure(trx, r.entity_id);
+    await trx('fee_structures').where({ id: r.entity_id }).update({ ...r.payload.change, ...(r.payload.change ? { particulars: JSON.stringify(r.payload.particulars) } : {}), status: 'active', approval_id: r.id });
+    await audit(trx, actor, 'fee_structure.approved', 'fee_structure', r.entity_id, { before, after: await loadStructure(trx, r.entity_id) });
+  },
+  reject: (trx, r) => trx('fee_structures').where({ id: r.entity_id, status: 'submitted' }).update({ status: 'draft' }),
 });
 export const archiveStructure = (actor, id) => db.transaction(async (trx) => {
+  await trx('fee_structures').where({ id }).forUpdate().first('id');
   const f = await loadStructure(trx, id);
+  await trx('approval_requests').where({ kind: 'fee_structure.approve', entity_id: id, status: 'pending' }).update({ status: 'cancelled', decided_by: actor.id, decided_at: trx.fn.now() });
   await trx('fee_structures').where({ id }).update({ archived_at: trx.fn.now() });
   await audit(trx, actor, 'fee_structure.archived', 'fee_structure', id, { before: f });
   return structureView(f);
@@ -83,7 +137,7 @@ export const archiveStructure = (actor, id) => db.transaction(async (trx) => {
 const invoiceQuery = (conn = db) => conn('student_invoices as i').join('students as s', 's.id', 'i.student_id').join('persons as p', 'p.id', 's.person_id')
   .leftJoin('class_groups as c', 'c.id', 'i.class_id')
   .select('i.*', 's.student_number', 's.person_id', 'p.email', 'c.name as class_name', conn.raw("p.first_name || ' ' || p.last_name as student_name"))
-  .select(conn.raw('(SELECT coalesce(sum(amount), 0) FROM fee_payments f WHERE f.invoice_id = i.id) AS paid')).orderBy('i.created_at');
+  .join('invoice_balances as b', 'b.invoice_id', 'i.id').select('b.paid', 'b.credited', 'b.balance').orderBy('i.created_at');
 
 // The front end shows what has been paid against each line, so payments fill the lines in order.
 const invoiceView = (i) => {
@@ -93,26 +147,21 @@ const invoiceView = (i) => {
     left -= paid;
     return { label: l.label, fee: { _id: l.feeItemId ?? null, title: l.label, amount: l.amount }, amount: l.amount, paid: paid / 100 };
   });
-  const balance = (Math.round(i.total_amount * 100) - Math.round(i.paid * 100)) / 100;
   return {
     _id: i.id, invoiceNumber: i.invoice_number, student: { _id: i.student_id, fullName: i.student_name, email: i.email, studentProfile: { registrationNumber: i.student_number } },
-    class: i.class_id && { _id: i.class_id, name: i.class_name }, fees, totalAmount: i.total_amount, paidAmount: i.paid, balance, currency: i.currency,
-    status: balance <= 0 ? 'paid' : i.paid > 0 ? 'partial' : 'unpaid', createdAt: i.created_at, updatedAt: i.created_at,
+    class: i.class_id && { _id: i.class_id, name: i.class_name }, fees, totalAmount: i.total_amount, paidAmount: i.paid, creditedAmount: i.credited, balance: i.balance, currency: i.currency,
+    status: i.balance <= 0 ? 'paid' : i.balance < i.total_amount ? 'partial' : 'unpaid', createdAt: i.created_at, updatedAt: i.created_at,
   };
 };
 
 const issue = async (trx, actor, { studentId, classId, structure, termId }) => {
+  if (structure && structure.status !== 'active') throw new HttpError(409, 'This fee structure is not approved yet');
   const lines = structure ? structure.particulars
-    : (await trx('class_fees as cf').join('fee_items as f', 'f.id', 'cf.fee_item_id').where('cf.class_id', classId).orderBy('f.title').select('f.id', 'f.title', 'cf.amount'))
+    : (await trx('class_fees as cf').join('fee_items as f', 'f.id', 'cf.fee_item_id').where('cf.class_id', classId).whereNotNull('cf.approval_id').orderBy('f.title').select('f.id', 'f.title', 'cf.amount'))
       .map((f) => ({ label: f.title, amount: f.amount, feeItemId: f.id }));
-  if (!lines.length || sumOf(lines) <= 0) throw new HttpError(404, "No fees assigned to student's class");
-  const [row] = await trx('student_invoices').insert({
-    invoice_number: await nextNumber(trx, 'invoice', new Date().getFullYear()), student_id: studentId, class_id: classId ?? null,
-    fee_structure_id: structure?.id ?? null, term_id: termId ?? null, lines: JSON.stringify(lines), total_amount: sumOf(lines), created_by: actor.id,
-  }).onConflict().ignore().returning('id');
-  if (!row) return null;
-  await audit(trx, actor, 'invoice.issued', 'student_invoice', row.id, { after: { studentId, lines } });
-  return row.id;
+  if (!lines.length || sumOf(lines) <= 0) throw new HttpError(404, "No approved fees for the student's class");
+  await lockStudent(trx, studentId);
+  return (await issueInvoice(trx, actor, { studentId, lines, classId, structureId: structure?.id, termId }))?.id ?? null;
 };
 const currentClass = (trx, studentId) => trx('class_members').where({ student_id: studentId }).whereNull('left_at').orderBy('joined_at', 'desc').first('class_id');
 
@@ -129,70 +178,48 @@ export const billStudent = (actor, { studentId, feeStructureId, termId }) => db.
   return invoiceView(await invoiceQuery(trx).where('i.id', id).first());
 });
 
-export const billClass = (actor, { classId, feeStructureId, termId }) => db.transaction(async (trx) => {
+async function billClass(trx, actor, { classId, feeStructureId, termId }) {
   const structure = feeStructureId ? await loadStructure(trx, feeStructureId) : null;
   if (structure && (structure.student_id || (structure.class_id && structure.class_id !== classId))) throw new HttpError(409, 'That fee structure is for someone else');
   const students = await trx('class_members').where({ class_id: classId }).whereNull('left_at').pluck('student_id');
   let assigned = 0;
   for (const studentId of students) if (await issue(trx, actor, { studentId, classId, structure, termId })) assigned += 1;
   return { assigned, skipped: students.length - assigned };
-});
+}
 
 export const invoicesOf = async (studentId) => (await invoiceQuery().where('i.student_id', studentId)).map(invoiceView);
 export const allInvoices = async () => (await invoiceQuery()).map(invoiceView);
 
 // ---- Payments ----
 
-const paymentQuery = (conn = db) => conn('fee_payments as f').join('student_invoices as i', 'i.id', 'f.invoice_id').join('students as s', 's.id', 'i.student_id')
-  .join('users as u', 'u.id', 'f.recorded_by').join('persons as p', 'p.id', 'u.person_id')
-  .select('f.*', 'i.student_id', 'i.currency', 's.person_id', 'u.id as recorder_id', conn.raw("p.first_name || ' ' || p.last_name as recorder_name"))
+const paymentQuery = (conn = db) => conn('fee_payments as f').join('students as s', 's.id', 'f.student_id').leftJoin('payments as y', 'y.id', 'f.payment_id')
+  .leftJoin('users as u', 'u.id', 'f.recorded_by').leftJoin('persons as p', 'p.id', 'u.person_id')
+  .select('f.*', 's.person_id', 'u.id as recorder_id', conn.raw("coalesce(y.currency, 'SLE') as currency, p.first_name || ' ' || p.last_name as recorder_name"))
   .select(conn.raw('EXISTS (SELECT 1 FROM fee_payments r WHERE r.reverses_id = f.id) AS is_reversed')).orderBy('f.created_at', 'desc');
 const paymentView = ({ recorder_id, recorder_name, person_id, invoice_id, student_id, ...f }) => ({
   ...out(f), studentFee: invoice_id, student: student_id, recordedBy: { _id: recorder_id, fullName: recorder_name },
 });
 
-// Pays the oldest unpaid invoice unless one is named. One receipt belongs to one invoice.
-export const recordPayment = (actor, studentId, b) => db.transaction(async (trx) => {
-  await trx('students').where({ id: studentId }).forUpdate().first('id'); // one payment per student at a time
-  const invoices = (await invoiceQuery(trx).where('i.student_id', studentId)).map(invoiceView).filter((i) => i.balance > 0);
-  const invoice = b.invoiceId ? invoices.find((i) => i._id === b.invoiceId) : invoices[0];
+// Pays the oldest unpaid invoice unless one is named. Cash gives a receipt now; anything else waits for a second person.
+export const recordPayment = async (actor, studentId, b) => {
+  const open = (await invoiceQuery().where('i.student_id', studentId)).filter((i) => i.balance > 0);
+  const invoice = b.invoiceId ? open.find((i) => i.id === b.invoiceId) : open[0];
   if (!invoice) throw new HttpError(409, 'There is nothing to pay');
-  if (b.amount > invoice.balance) throw new HttpError(400, `The balance on ${invoice.invoiceNumber} is SLE ${invoice.balance.toFixed(2)}`);
-  const [row] = await trx('fee_payments').insert({
-    receipt_number: await nextNumber(trx, 'receipt', new Date().getFullYear()), invoice_id: invoice._id, amount: b.amount, method: b.method,
-    reference: b.reference || null, notes: b.notes || null, recorded_by: actor.id,
-  }).returning('*');
-  await audit(trx, actor, 'payment.recorded', 'fee_payment', row.id, { after: row });
-  return paymentView(await paymentQuery(trx).where('f.id', row.id).first());
-});
-export const paymentsOf = async (studentId) => (await paymentQuery().where('i.student_id', studentId)).map(paymentView);
+  const { payment, receipt: r } = await finance.recordPayment(actor, { studentId, invoiceId: invoice.id, amount: b.amount, method: b.method, reference: b.reference, note: b.notes });
+  if (!r) return { ...out(payment), studentFee: invoice.id, student: studentId, receiptNumber: null };
+  return paymentView(await paymentQuery().where('f.id', r.id).first());
+};
+export const paymentsOf = async (studentId) => (await paymentQuery().where('f.student_id', studentId)).map(paymentView);
 
 export const receipt = async (actor, id) => {
   const f = await paymentQuery().where('f.id', id).first();
   if (!f || (f.person_id !== actor.personId && !can(actor, 'fees.read'))) throw new HttpError(404, 'Payment not found');
-  const invoice = invoiceView(await invoiceQuery().where('i.id', f.invoice_id).first());
+  const row = f.invoice_id && await invoiceQuery().where('i.id', f.invoice_id).first();
+  const invoice = row ? invoiceView(row) : null;
   const institute = out(await db('institution').first());
-  return { payment: { ...paymentView(f), student: { ...invoice.student, class: invoice.class } }, institute, studentFee: invoice };
+  return { payment: { ...paymentView(f), student: invoice ? { ...invoice.student, class: invoice.class } : f.student_id }, institute, studentFee: invoice };
 };
-
-export const requestReversal = (actor, id, reason) => db.transaction(async (trx) => {
-  assertCan(actor, 'fees.record_payment');
-  const f = await paymentQuery(trx).where('f.id', id).first();
-  if (!f) throw new HttpError(404, 'Payment not found');
-  if (f.reverses_id || f.is_reversed) throw new HttpError(409, 'This payment cannot be reversed');
-  return requestApproval(trx, actor, { kind: 'payment.reversal', entityType: 'fee_payment', entityId: id, reason });
-});
-registerApproval('payment.reversal', {
-  permission: 'approve.payment_reversal',
-  apply: async (trx, r, actor) => {
-    const f = await trx('fee_payments').where({ id: r.entity_id }).first();
-    const [row] = await trx('fee_payments').insert({
-      receipt_number: await nextNumber(trx, 'receipt', new Date().getFullYear()), invoice_id: f.invoice_id, amount: -f.amount, method: f.method,
-      reference: f.reference, notes: `Reverses ${f.receipt_number}: ${r.reason}`, reverses_id: f.id, approval_id: r.id, recorded_by: actor.id,
-    }).returning('*');
-    await audit(trx, actor, 'payment.reversed', 'fee_payment', f.id, { after: row });
-  },
-});
+export const requestReversal = finance.requestReversal;
 
 // ---- Bank accounts shown on invoices ----
 
@@ -219,5 +246,6 @@ export const updateAccount = (actor, id, change) => db.transaction(async (trx) =
 export const deleteAccount = (actor, id) => db.transaction(async (trx) => {
   const before = await getAccount(id, trx);
   await trx('bank_accounts').where({ id }).del();
+  await trx('ledger_accounts').where({ id: before.ledgerAccountId }).del(); // refused when anything was posted to it
   await audit(trx, actor, 'bank_account.deleted', 'bank_account', id, { before });
 });

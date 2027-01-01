@@ -86,7 +86,7 @@ describe('grading policy', () => {
 
 describe('from assessment plan to released result', () => {
   let id; let parts; let assignment;
-  const [CW, EX] = [0, 1];
+  const EX = 1;
 
   test('plan, coursework import and marks', async () => {
     [assignment] = await db('assignments').insert({ subject_id: subject.id, lecturer_id: lecturer.id, title: 'Ledger', due_date: at(-20), total_marks: 20 }).returning('*');

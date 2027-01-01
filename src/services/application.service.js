@@ -7,6 +7,8 @@ import { findForm } from './catalogue.service.js';
 import { saveFile } from './file.service.js';
 import { notifyPerson } from './notification.service.js';
 import { getSetting, nextNumber } from './settings.service.js';
+import { sessionForCash } from '../finance/cashier.js';
+import { receiptForApplicationFee } from '../finance/payments.js';
 import { like, paginate } from '../utils/rows.js';
 
 const MOVES = {
@@ -159,8 +161,8 @@ const problemsWith = async (trx, a) => {
 };
 
 export const submitApplication = (actor, id) => db.transaction(async (trx) => {
-  if (!actor.emailVerified) throw new HttpError(403, 'Verify your email address before submitting');
   const a = await lockOwn(trx, actor, id);
+  if (!actor.emailVerified && !(a.phone && a.phone === actor.verifiedPhone)) throw new HttpError(403, 'Verify your email address or mobile number before submitting');
   const resubmitting = a.status === 'documents_pending';
   if (!resubmitting && a.status !== 'draft') throw new HttpError(409, 'This application has already been submitted');
   if (!resubmitting) {
@@ -420,7 +422,7 @@ export const offerLetter = async (actor, id) => {
   const intake = await db('intakes').where({ id: a.intake_id }).first();
   const institution = await db('institution').first('name', 'address', 'phone_number', 'email', 'website', 'logo', 'target_line');
   return {
-    letterNumber: offer.letter_number, issuedAt: offer.issued_at, type: offer.type, conditions: offer.conditions, acceptBy: offer.accept_by,
+    letterNumber: offer.letter_number, issuedAt: offer.issued_at, type: offer.type, conditions: offer.conditions, conditionsMet: Boolean(offer.conditions_met_at), acceptBy: offer.accept_by,
     applicant: [a.first_name, a.middle_name, a.last_name].filter(Boolean).join(' '), reference: a.reference, programme: a.programme_name,
     campus: a.campus_name, intake: a.intake_name, startsOn: intake.starts_on, deliveryMode: a.delivery_mode, institution,
   };
@@ -433,7 +435,8 @@ export const recordPayment = (actor, id, body) => db.transaction(async (trx) => 
   if (a.fee_status !== 'unpaid') throw new HttpError(409, 'There is no unpaid fee on this application');
   if (Number(body.amount) !== Number(a.fee_amount)) throw new HttpError(400, `The application fee is SLE ${a.fee_amount.toFixed(2)}`);
   const [row] = await trx('application_fee_payments')
-    .insert({ application_id: id, amount: body.amount, method: body.method, external_reference: body.reference, note: body.note ?? null, recorded_by: actor.id }).returning('*');
+    .insert({ application_id: id, amount: body.amount, method: body.method, external_reference: body.reference, note: body.note ?? null, recorded_by: actor.id,
+      cashier_session_id: body.method === 'cash' ? (await sessionForCash(trx, actor, a.campus_id)).id : null }).returning('*');
   await audit(trx, actor, 'application_fee.recorded', 'application', id, { after: row });
   return row;
 });
@@ -447,7 +450,7 @@ export const verifyPayment = (actor, id, paymentId, { approve, note }) => db.tra
   if (approve && a.fee_status !== 'unpaid') throw new HttpError(409, 'The fee on this application is already settled');
   const status = approve ? 'verified' : 'rejected';
   await trx('application_fee_payments').where({ id: paymentId }).update({ status, verified_by: actor.id, verified_at: trx.fn.now(), note: note ?? pay.note });
-  if (approve) await trx('applications').where({ id }).update({ fee_status: 'paid' });
+  if (approve) await receiptForApplicationFee(trx, actor, pay); // also marks the fee as paid
   await audit(trx, actor, `application_fee.${status}`, 'application', id, { before: { status: 'pending' }, after: { status, paymentId, note } });
 });
 

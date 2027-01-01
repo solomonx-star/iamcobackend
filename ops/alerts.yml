@@ -1,0 +1,35 @@
+# Starting points, not agreed targets. Management and the host's operator set the real ones.
+groups:
+  - name: iamco
+    rules:
+      - alert: ApiDown
+        expr: up{job="iamco-api"} == 0
+        for: 2m
+        annotations: { summary: "The API or its database does not answer" }
+      - alert: ManyErrors
+        expr: sum(rate(http_request_duration_seconds_count{status=~"5.."}[5m])) / sum(rate(http_request_duration_seconds_count[5m])) > 0.02
+        for: 10m
+        annotations: { summary: "More than 2% of requests fail" }
+      - alert: SlowAnswers
+        expr: histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket[10m]))) > 2
+        for: 15m
+        annotations: { summary: "One request in twenty takes over 2 seconds" }
+      - alert: MessagesNotSent
+        expr: iamco_messages_oldest_waiting_seconds > 1800
+        for: 5m
+        annotations: { summary: "Messages have been waiting for over 30 minutes" }
+      - alert: MessagesFailed
+        expr: sum(iamco_messages_failed) > 10
+        annotations: { summary: "More than 10 messages failed for good today" }
+      - alert: PaymentsStuck
+        expr: iamco_payments_stuck > 0 or iamco_payments_to_check > 0
+        for: 30m
+        annotations: { summary: "Online payments have no clear outcome. See GET /payments" }
+      - alert: JobsNotRunning
+        expr: time() - iamco_job_last_success_timestamp_seconds{job!="backup"} > 3600
+        for: 10m
+        annotations: { summary: "The job \"{{ $labels.job }}\" has not succeeded for an hour" }
+      - alert: NoRecentBackup
+        expr: time() - iamco_job_last_success_timestamp_seconds{job="backup"} > 26 * 3600
+        for: 10m
+        annotations: { summary: "No backup in the last 26 hours" }

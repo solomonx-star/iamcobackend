@@ -6,6 +6,7 @@ import { body, param, query } from 'express-validator';
 import * as c from '../controllers/academics.controller.js';
 import auth, { requirePermission as need } from '../middlewares/auth.js';
 import { upload } from '../middlewares/upload.js';
+import examPaperRoutes from './examPaper.route.js';
 import { bool, check, date, dateTime, ids, list, oneOf, optDate, optDateTime, optList, optText, optUuid, text, uuid } from '../validators/common.js';
 
 const router = Router();
@@ -20,6 +21,7 @@ const reason = check(text('reason'));
 router.get('/verify/:token', rateLimit({ windowMs: 60_000, limit: 60 }), check(param('token').isLength({ min: 10, max: 64 }).withMessage('Invalid token')), c.verify);
 
 router.use(auth);
+router.use(examPaperRoutes);
 
 // ---- Grading policies ----
 const policyFields = [optInt('decimals', 0, 2), body('rounding').optional().isIn(['half_up', 'down']).withMessage('rounding must be half_up or down')];

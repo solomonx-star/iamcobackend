@@ -23,7 +23,13 @@ describe('fees', () => {
     expect((await api(cashier).post('/admin/fees/create', { fees: [{ title: 'Tuition', amount: 100 }] })).status).toBe(403);
     const items = expectOk(await api(manager).post('/admin/fees/create', { fees: [{ title: 'Tuition', amount: 100.1 }, { title: 'Library', amount: 20.2 }] }));
     const fees = items.map((f) => ({ fee: f._id, amount: f.amount }));
-    expect((await api(manager).post('/admin/fees/assign/class', { classId, fees })).body).toMatchObject({ assigned: 1, skipped: 0 });
+    const ask = await api(manager).post('/admin/fees/assign/class', { classId, fees });
+    expect(ask.status).toBe(202);
+    expect((await api(manager).post('/admin/fees/assign/class', { classId, fees })).status).toBe(409); // already waiting
+    expect((await api(manager).post('/admin/fees/assign/class', { classId })).status).toBe(404); // nothing approved to bill
+    expect((await api(manager).post(`/approvals/${ask.body.data.id}/decision`, { approve: true })).status).toBe(403);
+    expect((await api(student).get('/student/my-fees')).body).toHaveLength(0);
+    expectOk(await api(principal).post(`/approvals/${ask.body.data.id}/decision`, { approve: true }));
     expect((await api(manager).post('/admin/fees/assign/class', { classId, fees })).body).toMatchObject({ assigned: 0, skipped: 1 });
     expect((await api(manager).post('/admin/fees/assign', { studentId })).status).toBe(409);
 
@@ -55,12 +61,21 @@ describe('fees', () => {
 
   test('a fee structure change does not reach invoices already issued', async () => {
     const f = expectOk(await api(manager).post('/fees-structure', { category: 'class', classId, particulars: [{ label: 'Exam', amount: 30 }] }));
-    expectOk(await api(manager).post('/admin/fees/assign', { studentId, feeStructureId: f._id }));
+    const bill = () => api(manager).post('/admin/fees/assign', { studentId, feeStructureId: f._id });
+    expect(f.status).toBe('submitted');
+    expect((await bill()).status).toBe(409);
+    expect((await api(manager).post(`/approvals/${f.pendingApprovalId}/decision`, { approve: true })).status).toBe(403);
+    expectOk(await api(principal).post(`/approvals/${f.pendingApprovalId}/decision`, { approve: true }));
+    expectOk(await bill());
     const edited = expectOk(await api(manager).put(`/fees-structure/${f._id}`, { particulars: [{ label: 'Exam', amount: 40 }] }));
-    expect(edited).toMatchObject({ totalAmount: 40, isAssigned: true });
+    expect(edited).toMatchObject({ totalAmount: 30, status: 'active', isAssigned: true }); // the approved amounts stand until the change is approved
+    expectOk(await api(principal).post(`/approvals/${edited.pendingApprovalId}/decision`, { approve: true }));
+    expect((await api(manager).get(`/fees-structure/${f._id}`)).body.data).toMatchObject({ totalAmount: 40, pendingApprovalId: null });
+    const again = expectOk(await api(manager).put(`/fees-structure/${f._id}`, { particulars: [{ label: 'Exam', amount: 50 }] }));
     expect((await api(student).get('/student/my-fees')).body[1].totalAmount).toBe(30);
     expect((await api(student).get('/fees-structure')).status).toBe(403);
     expectOk(await api(manager).delete(`/fees-structure/${f._id}`));
+    expect((await api(principal).post(`/approvals/${again.pendingApprovalId}/decision`, { approve: true })).status).toBe(409); // cancelled with the structure
     expect((await api(manager).get('/fees-structure')).body.meta.total).toBe(0);
   });
 

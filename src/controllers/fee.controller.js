@@ -6,12 +6,11 @@ export const createFeeItems = async (req, res) =>
   res.status(201).json({ message: 'Fee particulars created successfully', data: await f.createFeeItems(req.user, req.body.fees) });
 export const listFeeItems = async (req, res) => res.json({ data: await f.listFeeItems() });
 
-// Without a list of fees, this bills the class for the fees or structure it already has.
+// Without a list of fees, this bills the class for the approved fees or structure it already has.
 export const assignToClass = async (req, res) => {
-  const { classId, fees } = req.body;
-  if (fees) await f.setClassFees(req.user, classId, fees);
-  const result = await f.billClass(req.user, req.body);
-  res.status(201).json({ message: 'Fees assigned to class successfully', ...result });
+  const { approval, ...result } = await f.assignClassFees(req.user, req.body);
+  if (approval) return res.status(202).json({ message: 'Sent for approval. The class is billed once someone else approves these fees', data: out(approval), assigned: 0, skipped: 0 });
+  return res.status(201).json({ message: 'Fees assigned to class successfully', ...result });
 };
 export const assignToStudent = async (req, res) => {
   const data = await f.billStudent(req.user, req.body);
@@ -23,7 +22,8 @@ export const myInvoices = async (req, res) => res.json(await f.invoicesOf((await
 
 export const recordPayment = async (req, res) => {
   const payment = await f.recordPayment(req.user, req.params.studentId, req.body);
-  res.status(201).json({ message: 'Payment recorded', data: payment, payment });
+  const waiting = payment.status === 'pending';
+  res.status(waiting ? 202 : 201).json({ message: waiting ? 'Payment recorded. A receipt follows once someone else verifies it' : 'Payment recorded', data: payment, payment });
 };
 export const studentPayments = async (req, res) => res.json(await f.paymentsOf(req.params.studentId));
 export const myPayments = async (req, res) => res.json(await f.paymentsOf((await ownStudent(req.user)).id));
@@ -36,8 +36,8 @@ export const listStructures = async (req, res) => {
   res.json({ success: true, data, meta: { page, limit, total } });
 };
 export const getStructure = async (req, res) => res.json({ success: true, data: await f.getStructure(req.params.id) });
-export const createStructure = async (req, res) => res.status(201).json({ success: true, data: await f.createStructure(req.user, req.body) });
-export const updateStructure = async (req, res) => res.json({ success: true, data: await f.updateStructure(req.user, req.params.id, req.body) });
+export const createStructure = async (req, res) => res.status(201).json({ success: true, message: 'Sent for approval', data: await f.createStructure(req.user, req.body) });
+export const updateStructure = async (req, res) => res.json({ success: true, message: 'Sent for approval', data: await f.updateStructure(req.user, req.params.id, req.body) });
 export const archiveStructure = async (req, res) => res.json({ success: true, data: await f.archiveStructure(req.user, req.params.id), message: 'Deleted' });
 
 export const listAccounts = (onlyActive) => async (req, res) => {
