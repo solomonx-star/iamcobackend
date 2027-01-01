@@ -9,7 +9,7 @@ const CHANNELS = ['email', 'in_app', 'sms', 'whatsapp'];
 const CATEGORIES = ['admissions', 'academic', 'results', 'finance', 'service', 'announcement', 'marketing'];
 const audience = [
   body('audience').isObject().withMessage('audience is required'),
-  oneOf('audience.type', ['students', 'applicants', 'staff', 'leads', 'everyone']),
+  oneOf('audience.type', ['students', 'applicants', 'staff', 'leads', 'alumni', 'everyone']),
   ...['campusId', 'programmeId', 'intakeId', 'cohortId'].map((f) => optUuid(`audience.${f}`)),
   optText('audience.role', 50), optText('audience.stage', 50),
 ];

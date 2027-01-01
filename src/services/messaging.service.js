@@ -66,6 +66,10 @@ const AUDIENCES = {
   applicants: (c, a) => narrow(c('applications as ap').join('intakes as i', 'i.id', 'ap.intake_id').join('persons as p', 'p.id', 'ap.person_id')
     .leftJoin('users as u', 'u.person_id', 'p.id').whereNotIn('ap.status', ['rejected', 'withdrawn', 'offer_declined', 'offer_expired', 'registered']), a,
   { campusId: 'i.campus_id', programmeId: 'i.programme_id', intakeId: 'ap.intake_id', stage: 'ap.status' }),
+  // Only people who finished and who agreed to hear from the College.
+  alumni: (c, a) => narrow(c('enrolments as e').join('students as s', 's.id', 'e.student_id').join('persons as p', 'p.id', 's.person_id').leftJoin('users as u', 'u.person_id', 'p.id')
+    .whereIn('e.status', ['completed', 'graduated', 'alumni']).whereRaw("(SELECT k.granted FROM consent_records k WHERE k.person_id = p.id AND k.purpose = 'alumni_contact' ORDER BY k.id DESC LIMIT 1)"), a,
+  { campusId: 'e.campus_id', programmeId: 'e.programme_id', intakeId: 'e.intake_id', cohortId: 'e.cohort_id' }),
   staff: (c, a) => {
     const q = c('users as u').join('persons as p', 'p.id', 'u.person_id').whereIn('u.portal_role', ['admin', 'lecturer', 'super_admin']);
     if (a.role || a.campusId) q.join('user_roles as ur', 'ur.user_id', 'u.id').whereNull('ur.revoked_at').where((w) => w.whereNull('ur.expires_at').orWhere('ur.expires_at', '>', c.fn.now()));

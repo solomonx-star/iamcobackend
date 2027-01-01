@@ -1,7 +1,13 @@
 // Branded PDFs with PDFKit (MIT). Uses the College's name, address, logo and active theme colour.
+import { createRequire } from 'module';
 import PDFDocument from 'pdfkit';
 import db from '../config/db.js';
 import { sle } from './common.js';
+
+// An embedded font, because the built-in PDF fonts cannot print Krio, Mende or Temne letters such as ɛ, ɔ and ŋ.
+const require = createRequire(import.meta.url);
+const REGULAR = require.resolve('dejavu-fonts-ttf/ttf/DejaVuSans.ttf');
+const BOLD = require.resolve('dejavu-fonts-ttf/ttf/DejaVuSans-Bold.ttf');
 
 const GREY = '#555555';
 const logoOf = async (institution) => {
@@ -28,11 +34,11 @@ const table = (doc, columns, rows) => {
     doc.x = left;
     doc.y = y + h;
   };
-  line(cols.map((c) => c.label), 'Helvetica-Bold');
-  for (const r of rows) line(cols.map((c) => (c.value ? c.value(r) : r[c.key])), r.bold ? 'Helvetica-Bold' : 'Helvetica');
+  line(cols.map((c) => c.label), BOLD);
+  for (const r of rows) line(cols.map((c) => (c.value ? c.value(r) : r[c.key])), r.bold ? BOLD : REGULAR);
 };
 
-const render = async ({ title, details = [], sections = [], notes = [], banner, landscape }) => {
+export const render = async ({ title, details = [], sections = [], notes = [], banner, landscape }) => {
   const institution = await db('institution').first();
   const logo = await logoOf(institution);
   const colour = (await db('themes').where({ is_active: true }).first('primary'))?.primary ?? '#1f3a5f';
@@ -41,27 +47,27 @@ const render = async ({ title, details = [], sections = [], notes = [], banner, 
   const done = new Promise((resolve, reject) => { doc.on('data', (c) => chunks.push(c)); doc.on('end', () => resolve(Buffer.concat(chunks))); doc.on('error', reject); });
   const textX = logo ? 112 : 48;
   if (logo) doc.image(logo, 48, 44, { fit: [54, 54] });
-  doc.fillColor(colour).font('Helvetica-Bold').fontSize(15).text(institution.name, textX, 46);
-  doc.fillColor(GREY).font('Helvetica').fontSize(8.5).text([institution.address, [institution.phone_number, institution.email, institution.website].filter(Boolean).join('  |  ')].filter(Boolean).join('\n'));
+  doc.fillColor(colour).font(BOLD).fontSize(15).text(institution.name, textX, 46);
+  doc.fillColor(GREY).font(REGULAR).fontSize(8.5).text([institution.address, [institution.phone_number, institution.email, institution.website].filter(Boolean).join('  |  ')].filter(Boolean).join('\n'));
   doc.x = 48;
   doc.y = Math.max(doc.y, 104) + 8;
   doc.moveTo(48, doc.y).lineTo(doc.page.width - 48, doc.y).strokeColor(colour).lineWidth(1.5).stroke().lineWidth(0.5);
   doc.moveDown(0.8);
-  if (banner) doc.fillColor('#b00020').font('Helvetica-Bold').fontSize(11).text(banner).moveDown(0.4);
-  doc.fillColor('black').font('Helvetica-Bold').fontSize(14).text(title).moveDown(0.4);
-  for (const [k, v] of details) if (v !== null && v !== undefined && v !== '') doc.fontSize(10).font('Helvetica-Bold').text(`${k}: `, { continued: true }).font('Helvetica').text(String(v));
+  if (banner) doc.fillColor('#b00020').font(BOLD).fontSize(11).text(banner).moveDown(0.4);
+  doc.fillColor('black').font(BOLD).fontSize(14).text(title).moveDown(0.4);
+  for (const [k, v] of details) if (v !== null && v !== undefined && v !== '') doc.fontSize(10).font(BOLD).text(`${k}: `, { continued: true }).font(REGULAR).text(String(v));
   for (const s of sections) {
     doc.moveDown(0.8);
-    if (s.heading) doc.fillColor('black').font('Helvetica-Bold').fontSize(11).text(s.heading).moveDown(0.2);
-    if (s.text) doc.fillColor('black').font('Helvetica').fontSize(10).text(s.text);
+    if (s.heading) doc.fillColor('black').font(BOLD).fontSize(11).text(s.heading).moveDown(0.2);
+    if (s.text) doc.fillColor('black').font(REGULAR).fontSize(10).text(s.text);
     if (s.columns) table(doc, s.columns, s.rows);
   }
-  for (const n of notes) doc.moveDown(0.8).fillColor(GREY).font('Helvetica').fontSize(9).text(n);
+  for (const n of notes) doc.moveDown(0.8).fillColor(GREY).font(REGULAR).fontSize(9).text(n);
   const pages = doc.bufferedPageRange().count;
   for (let i = 0; i < pages; i += 1) {
     doc.switchToPage(i);
     doc.page.margins.bottom = 0; // otherwise writing in the footer would start another page
-    doc.fillColor(GREY).font('Helvetica').fontSize(8).text(`Generated ${day(new Date())}  |  Page ${i + 1} of ${pages}`, 48, doc.page.height - 32, { width: doc.page.width - 96, align: 'center' });
+    doc.fillColor(GREY).font(REGULAR).fontSize(8).text(`Generated ${day(new Date())}  |  Page ${i + 1} of ${pages}`, 48, doc.page.height - 32, { width: doc.page.width - 96, align: 'center' });
   }
   doc.end();
   return done;
