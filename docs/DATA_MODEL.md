@@ -199,6 +199,13 @@ erDiagram
 | No double booking | Exclusion constraints stop one room, or one lecturer, being used twice at the same time, across classes, exams and events |
 | Practical requirements do not change under existing students | They are part of the curriculum version and frozen with it |
 | Teaching evaluations are anonymous | Who answered and what was answered are separate tables with no link |
+| HR files are separate from student records | Staff tables hang off `staff_profiles`, with their own permissions. No other role includes them |
+| Someone who left cannot be let back in by mistake | A trigger refuses to reactivate the account until HR starts onboarding again |
+| No overlapping contracts or leave | Exclusion constraints per person |
+| One borrower and one custodian at a time | Partial unique indexes on open loans and open custody |
+| Classes and bookings never take the same equipment | Deferred triggers on both compare one shared pool at commit |
+| Stock cannot go below zero or change without a trace | Balances are kept by a trigger on `stock_movements`, which is append-only |
+| An order, delivery and quotation stay as recorded | Their lines are append-only; a mistaken receipt is reversed, not edited |
 | SLE as primary currency | Default on every money column; amounts are `numeric`, never floating point |
 
 ## Choices worth knowing

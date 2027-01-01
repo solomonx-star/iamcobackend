@@ -5,6 +5,7 @@
 1. **Teaching.** Timetables, learning and workload work now. Link each subject to its course offering (`PUT /teaching/subjects/:id/offering`) so that course registration decides who is in the class. Not built: a similarity-check service (flags can hold its percentage and report link), calendar feeds, and attendance taken from a video provider.
 2. **Exams and results.** Built; see [ACADEMICS_API.md](ACADEMICS_API.md). Management must approve a grading policy and name signatories before official documents can be issued. Online exams work without device lockdown, cameras or identity checks. Appoint setters for each exam bank.
 3. **Finance.** Built; see [FINANCE.md](FINANCE.md). Left: connect a real payment provider once the College chooses one, and make transcripts and registration check `financial_holds`.
+4. **Staff and resources.** Built; see [HR.md](HR.md) and [RESOURCES.md](RESOURCES.md). Each ends with what the College must decide and what is not built.
 
 ## Before real student data goes in
 
