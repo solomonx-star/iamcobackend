@@ -338,7 +338,8 @@ export const registerCourse = (actor, enrolmentId, { offeringId, overrideReason 
   const term = await trx('academic_terms').where({ id: o.term_id }).first();
   const now = new Date();
   if (now < term.registration_opens_at || now > term.registration_closes_at) broken.push('Registration is closed for this term');
-  const passed = regs.filter((r) => r.status === 'completed').map((r) => r.course_id);
+  const passed = regs.filter((r) => r.status === 'completed').map((r) => r.course_id)
+    .concat(await trx('prior_results').where({ enrolment_id: e.id, passed: true }).whereNull('withdrawn_at').pluck('course_id'));
   const missing = cc.prerequisite_course_ids.filter((id) => !passed.includes(id));
   if (missing.length) broken.push(`Prerequisites not completed: ${(await trx('courses').whereIn('id', missing).pluck('code')).join(', ')}`);
   const { n } = await trx('course_registrations').where({ offering_id: o.id }).whereNot('status', 'dropped').count({ n: '*' }).first();

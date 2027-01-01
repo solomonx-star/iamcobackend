@@ -12,12 +12,21 @@ import { lockEnrolment, scopeOfEnrolment } from './student.service.js';
 
 // ---- Standing ----
 
-const published = (conn, enrolmentId) => conn('results as r').join('subjects as s', 's.id', 'r.subject_id').leftJoin('course_offerings as o', 'o.id', 's.offering_id').leftJoin('courses as c', 'c.id', 'o.course_id')
+const publishedHere = (conn, enrolmentId) => conn('results as r').join('subjects as s', 's.id', 'r.subject_id').leftJoin('course_offerings as o', 'o.id', 's.offering_id').leftJoin('courses as c', 'c.id', 'o.course_id')
   .leftJoin('course_registrations as cr', (j) => j.on('cr.offering_id', 's.offering_id').andOn('cr.enrolment_id', 'r.enrolment_id').andOn(conn.raw("cr.status <> 'dropped'")))
   .leftJoin('academic_terms as t', 't.id', 'r.term_id').leftJoin('academic_years as y', 'y.id', 't.academic_year_id')
   .where('r.enrolment_id', enrolmentId).whereNotNull('r.published_at').orderByRaw('t.starts_on NULLS FIRST, r.attempt, r.published_at')
   .select('r.id', 'r.subject_id', 'r.term_id', 'r.percent', 'r.grade', 'r.grade_point', 'r.passed', 'r.attempt', 'r.withheld_at', 'r.gradebook_id', 'o.course_id', 'cr.credits', 't.name as term_name', 'y.name as year_name')
   .select(conn.raw('coalesce(c.code, s.code)::text as code, coalesce(c.title, s.name::text) as title'));
+
+// Results from before this system, as they were given then. They come first and carry `imported`.
+const published = async (conn, enrolmentId) => {
+  const old = await conn('prior_results as r').join('courses as c', 'c.id', 'r.course_id').join('academic_terms as t', 't.id', 'r.term_id').join('academic_years as y', 'y.id', 't.academic_year_id').join('enrolments as e', 'e.id', 'r.enrolment_id')
+    .leftJoin('curriculum_courses as k', (j) => j.on('k.curriculum_version_id', 'e.curriculum_version_id').andOn('k.course_id', 'r.course_id'))
+    .where('r.enrolment_id', enrolmentId).whereNull('r.withdrawn_at').orderBy(['t.starts_on', 'r.attempt', 'c.code'])
+    .select('r.id', 'r.term_id', 'r.percent', 'r.grade', 'r.grade_point', 'r.passed', 'r.attempt', 'r.course_id', 't.name as term_name', 'y.name as year_name', 'c.code', 'c.title', conn.raw('coalesce(r.credits, k.credits) as credits'));
+  return [...old.map((r) => ({ ...r, subject_id: null, withheld_at: null, gradebook_id: null, imported: true })), ...await publishedHere(conn, enrolmentId)];
+};
 
 const average = (rows, key) => {
   const usable = rows.filter((r) => r[key] !== null);
@@ -210,7 +219,7 @@ const progressOf = async (studentId, visible = () => true) => {
       .orderBy('b.confirmed_at').select('d.decision', 'd.stage', 'd.next_stage', 'b.held_on', 'b.title as board', 't.name as term');
     return {
       enrolmentId: e.id, programme: e.programme_name, status: e.status, stage: decisions.at(-1)?.next_stage ?? 1, standing: publicStanding(s),
-      terms: s.terms.map(({ results, ...t }) => ({ ...t, results: results.map((r) => ({ code: r.code, title: r.title, credits: r.credits, percent: r.percent, grade: r.grade, gradePoint: r.grade_point, passed: r.passed, attempt: r.attempt })) })),
+      terms: s.terms.map(({ results, ...t }) => ({ ...t, results: results.map((r) => ({ code: r.code, title: r.title, credits: r.credits, percent: r.percent, grade: r.grade, gradePoint: r.grade_point, passed: r.passed, attempt: r.attempt, imported: Boolean(r.imported) })) })),
       decisions: outAll(decisions),
     };
   }));

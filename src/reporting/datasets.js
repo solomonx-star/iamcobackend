@@ -83,7 +83,8 @@ export const DATASETS = {
         SELECT e.id, e.student_id AS person, ${ENROLMENT},
           (SELECT count(*) FROM curriculum_courses k WHERE k.curriculum_version_id = e.curriculum_version_id AND k.is_core) AS core_courses,
           (SELECT count(*) FROM curriculum_courses k WHERE k.curriculum_version_id = e.curriculum_version_id AND k.is_core AND NOT EXISTS (SELECT 1 FROM results r JOIN subjects s ON s.id = r.subject_id JOIN course_offerings o ON o.id = s.offering_id
-            WHERE r.enrolment_id = e.id AND o.course_id = k.course_id AND r.passed AND r.published_at IS NOT NULL AND r.withheld_at IS NULL)) AS core_left,
+            WHERE r.enrolment_id = e.id AND o.course_id = k.course_id AND r.passed AND r.published_at IS NOT NULL AND r.withheld_at IS NULL)
+            AND NOT EXISTS (SELECT 1 FROM prior_results r WHERE r.enrolment_id = e.id AND r.course_id = k.course_id AND r.passed AND r.withdrawn_at IS NULL)) AS core_left,
           (SELECT count(*) FROM curriculum_requirements q CROSS JOIN LATERAL (SELECT coalesce(sum(d.hours), 0) AS hours, (array_agg(d.outcome ORDER BY d.done_on DESC, d.created_at DESC) FILTER (WHERE d.outcome <> 'hours'))[1] AS outcome
               FROM requirement_records d WHERE d.requirement_id = q.id AND d.enrolment_id = e.id AND d.voided_at IS NULL) d
             WHERE q.curriculum_version_id = e.curriculum_version_id AND q.is_required AND NOT (coalesce(d.hours >= q.hours_required, true)
@@ -97,7 +98,7 @@ export const DATASETS = {
     sources: ['student_invoices', 'student_credits', 'payment_allocations'], basis: 'period', fresh: 'SELECT greatest((SELECT max(created_at) FROM student_invoices), (SELECT max(created_at) FROM fee_payments))', dims: { ...STUDY, deliveryMode: 'delivery_mode', status: 'status' },
     sql: `SELECT i.id, i.created_at::date AS on_date, b.total_amount AS billed, b.credited, b.paid, b.balance, CASE WHEN b.balance <= 0 THEN 'paid' WHEN b.paid > 0 THEN 'partly_paid' ELSE 'unpaid' END AS status,
         i.campus_id, pr.department_id, i.programme_id, i.intake_id, e.cohort_id, e.delivery_mode
-      FROM student_invoices i JOIN invoice_balances b ON b.invoice_id = i.id LEFT JOIN programmes pr ON pr.id = i.programme_id LEFT JOIN enrolments e ON e.id = i.enrolment_id`,
+      FROM student_invoices i JOIN invoice_balances b ON b.invoice_id = i.id LEFT JOIN programmes pr ON pr.id = i.programme_id LEFT JOIN enrolments e ON e.id = i.enrolment_id WHERE i.kind <> 'opening'`,
   },
   instalments: {
     sources: ['plan_instalments', 'payment_allocations'], basis: 'now', fresh: 'SELECT max(created_at) FROM payment_allocations', dims: { ...STUDY, deliveryMode: 'delivery_mode' },
@@ -114,7 +115,7 @@ export const DATASETS = {
   credits: {
     sources: ['student_credits'], basis: 'period', fresh: 'SELECT max(created_at) FROM student_credits', dims: { ...STUDY, status: 'status' },
     sql: `SELECT c.created_at::date AS on_date, c.kind AS status, c.amount, c.student_id AS person, i.campus_id, pr.department_id, i.programme_id, i.intake_id, e.cohort_id
-      FROM student_credits c JOIN student_invoices i ON i.id = c.invoice_id LEFT JOIN programmes pr ON pr.id = i.programme_id LEFT JOIN enrolments e ON e.id = i.enrolment_id`,
+      FROM student_credits c JOIN student_invoices i ON i.id = c.invoice_id LEFT JOIN programmes pr ON pr.id = i.programme_id LEFT JOIN enrolments e ON e.id = i.enrolment_id WHERE i.kind <> 'opening'`,
   },
   refunds: {
     sources: ['refunds'], basis: 'period', fresh: 'SELECT max(coalesce(paid_at, requested_at)) FROM refunds', dims: { ...STUDY, paymentMethod: 'payment_method' },

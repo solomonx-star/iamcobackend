@@ -19,10 +19,12 @@ const withRate = (r) => ({ ...r, collectionRate: percent(r.collected, money(cent
 
 export const dashboard = async (f) => {
   const r = range(f);
-  const invoices = between(byInvoice(db('student_invoices as i').join('invoice_balances as b', 'b.invoice_id', 'i.id'), f), 'i.created_at', r);
-  const [sums, overdue, statuses, exceptions, credits, refunds, cash, waiting] = await Promise.all([
+  const invoices = between(byInvoice(db('student_invoices as i').join('invoice_balances as b', 'b.invoice_id', 'i.id'), f), 'i.created_at', r).whereNot('i.kind', 'opening');
+  const [sums, old, overdue, statuses, exceptions, credits, refunds, cash, waiting] = await Promise.all([
     invoices.clone().select(db.raw(SUMS)).first(),
-    between(byInvoice(db('instalment_balances as n').join('student_invoices as i', 'i.id', 'n.invoice_id'), f), 'i.created_at', r).where('n.due_on', '<', today()).sum({ n: 'n.outstanding' }).first(),
+    // Debts from the old books are not fees billed here, so they stand apart.
+    byInvoice(db('student_invoices as i').join('invoice_balances as b', 'b.invoice_id', 'i.id').where('i.kind', 'opening'), f).select(db.raw('coalesce(sum(b.total_amount - b.credited), 0) AS amount, coalesce(sum(b.balance), 0) AS outstanding')).first(),
+    between(byInvoice(db('instalment_balances as n').join('student_invoices as i', 'i.id', 'n.invoice_id'), f), 'i.created_at', r).whereNot('i.kind', 'opening').where('n.due_on', '<', today()).sum({ n: 'n.outstanding' }).first(),
     between(db('payments'), 'initiated_at', r).groupBy('status').select('status').count({ count: '*' }).sum({ amount: 'amount' }),
     db('payments').whereNotNull('exception').whereIn('status', ['pending', 'failed', 'cancelled', 'disputed', 'successful']).groupBy('exception').select('exception').count({ count: '*' }),
     between(db('student_credits'), 'created_at', r).groupBy('kind').select('kind').sum({ amount: 'amount' }),
@@ -32,7 +34,7 @@ export const dashboard = async (f) => {
       (SELECT count(*) FROM cashier_sessions WHERE status = 'closed') AS sessions_to_review, (SELECT count(*) FROM refunds WHERE status = 'requested') AS refunds_to_review`),
   ]);
   return stamp({
-    ...r, ...withRate(sums), overdue: overdue.n ?? 0, payments: statuses, exceptions, credits, refunds, cashPosition: cash.map((a) => ({ code: a.code, name: a.name, balance: a.balance })), waiting: waiting.rows[0],
+    ...r, ...withRate(sums), overdue: overdue.n ?? 0, broughtForward: old, payments: statuses, exceptions, credits, refunds, cashPosition: cash.map((a) => ({ code: a.code, name: a.name, balance: a.balance })), waiting: waiting.rows[0],
   });
 };
 
@@ -45,7 +47,7 @@ export const collections = async (f) => {
   const by = f.groupBy ?? 'programme';
   if (GROUPS[by]) {
     const [table, col, name] = GROUPS[by];
-    const rows = await between(byInvoice(db('student_invoices as i').join('invoice_balances as b', 'b.invoice_id', 'i.id'), f), 'i.created_at', r).leftJoin(`${table} as g`, 'g.id', col)
+    const rows = await between(byInvoice(db('student_invoices as i').join('invoice_balances as b', 'b.invoice_id', 'i.id'), f), 'i.created_at', r).whereNot('i.kind', 'opening').leftJoin(`${table} as g`, 'g.id', col)
       .groupBy('g.id').select('g.id as group_id', db.raw(`coalesce(${name}::text, 'Not stated') as "group"`), db.raw(SUMS)).orderBy('group');
     return stamp({ ...r, groupBy: by, rows: rows.map(withRate) });
   }

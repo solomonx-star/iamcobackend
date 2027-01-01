@@ -22,7 +22,7 @@ const compose = async (trx, e, kind) => {
   const signatories = await getSetting('documents.signatories', trx);
   if (!signatories?.length) throw new HttpError(409, 'Add the approved signatories in settings first (documents.signatories)');
   const s = await standingOf(trx, e);
-  const used = await trx('grading_policies').whereIn('id', trx('gradebooks').whereIn('id', s.rows.map((r) => r.gradebook_id)).select('policy_id'));
+  const used = await trx('grading_policies').whereIn('id', trx('gradebooks').whereIn('id', s.rows.map((r) => r.gradebook_id).filter(Boolean)).select('policy_id'));
   if (!s.policy.approval_id || used.some((p) => !p.approval_id)) throw new HttpError(409, 'The grading policy is still provisional. Management must approve it, and results graded under it, before official documents are issued');
   if (s.withheld) throw new HttpError(409, 'A result is on hold for this student');
   if (!s.rows.length) throw new HttpError(409, 'This student has no published results');

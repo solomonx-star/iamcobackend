@@ -85,27 +85,32 @@ registerApproval('fee.credit', {
 export const requestCreditReversal = (actor, id, reason) => db.transaction(async (trx) => {
   const c = await find(trx, 'student_credits', id, 'Credit');
   await assertStudent(trx, actor, 'fees.adjust', c.student_id);
+  if (c.kind === 'opening') throw new HttpError(409, 'This balance was imported. Undo the import instead');
   if (c.reverses_id || await trx('student_credits').where({ reverses_id: id }).first('id')) throw new HttpError(409, 'This credit cannot be reversed');
   return requestApproval(trx, actor, { kind: 'fee.credit_reversal', entityType: 'student_credit', entityId: id, reason, payload: { creditNumber: c.credit_number, amount: c.amount }, scope: await scopeFor(trx, c.student_id) });
 });
+// A credit is taken back by a second, negative row. The caller holds the student lock.
+export const reverseCredit = async (trx, actor, c, { reason, approvalId }) => {
+  await releaseSource(trx, actor, c.student_id, 'credit_id', c.id, c.amount);
+  const [row] = await trx('student_credits').insert({
+    credit_number: await nextNumber(trx, 'credit_note', thisYear()), kind: c.kind, student_id: c.student_id, invoice_id: c.invoice_id, award_id: c.award_id, amount: -c.amount, import_batch_id: c.import_batch_id,
+    breakdown: JSON.stringify(c.breakdown.map((b) => ({ ...b, amount: -b.amount }))), reason: `Reverses ${c.credit_number}: ${reason}`, reverses_id: c.id, approval_id: approvalId, created_by: actor.id,
+  }).returning('*');
+  await postReverse(trx, actor, { sourceType: 'student_credit', sourceId: c.id, description: `Reverses ${c.credit_number}` });
+  await audit(trx, actor, 'credit.reversed', 'student_credit', c.id, { after: row });
+  await useAccountCredit(trx, actor, c.student_id);
+};
 registerApproval('fee.credit_reversal', {
   permission: 'approve.fee_adjustment',
   apply: async (trx, r, actor) => {
     const c = await find(trx, 'student_credits', r.entity_id, 'Credit');
     await lockStudent(trx, c.student_id);
-    await releaseSource(trx, actor, c.student_id, 'credit_id', c.id, c.amount);
-    const [row] = await trx('student_credits').insert({
-      credit_number: await nextNumber(trx, 'credit_note', thisYear()), kind: c.kind, student_id: c.student_id, invoice_id: c.invoice_id, award_id: c.award_id, amount: -c.amount,
-      breakdown: JSON.stringify(c.breakdown.map((b) => ({ ...b, amount: -b.amount }))), reason: `Reverses ${c.credit_number}: ${r.reason}`, reverses_id: c.id, approval_id: r.id, created_by: actor.id,
-    }).returning('*');
-    await postReverse(trx, actor, { sourceType: 'student_credit', sourceId: c.id, description: `Reverses ${c.credit_number}` });
-    await audit(trx, actor, 'credit.reversed', 'student_credit', c.id, { after: row });
-    await useAccountCredit(trx, actor, c.student_id);
+    await reverseCredit(trx, actor, c, { reason: r.reason, approvalId: r.id });
   },
 });
 
 export const listCredits = (actor, f) => {
-  const q = limitToStudents(db('student_credits as c').join('students as s', 's.id', 'c.student_id').join('persons as p', 'p.id', 's.person_id').join('student_invoices as i', 'i.id', 'c.invoice_id'), actor, 'fees.read', 'c.student_id')
+  const q = limitToStudents(db('student_credits as c').join('students as s', 's.id', 'c.student_id').join('persons as p', 'p.id', 's.person_id').leftJoin('student_invoices as i', 'i.id', 'c.invoice_id'), actor, 'fees.read', 'c.student_id')
     .select('c.*', 's.student_number', 'i.invoice_number', db.raw(`${fullNameSql()} as student_name`));
   if (f.studentId) q.where('c.student_id', f.studentId);
   if (f.kind) q.where('c.kind', f.kind);
@@ -150,7 +155,7 @@ export const runPenalties = (actor, { preview }) => db.transaction(async (trx) =
   const policy = await getSetting('fees.late_penalty', trx);
   if (!policy) throw new HttpError(409, 'The College has not approved a late payment policy. Set fees.late_penalty first');
   const due = await trx('instalment_balances as n').join('student_invoices as i', 'i.id', 'n.invoice_id').join('students as s', 's.id', 'i.student_id')
-    .whereNot('i.kind', 'penalty').where('n.outstanding', '>', 0).where('n.due_on', '<', addDays(today(), -policy.graceDays))
+    .whereNotIn('i.kind', ['penalty', 'opening']).where('n.outstanding', '>', 0).where('n.due_on', '<', addDays(today(), -policy.graceDays))
     .whereNotExists(trx('student_invoices as x').whereRaw('x.penalty_for_id = n.id').select(trx.raw('1')))
     .orderBy(['i.student_id', 'n.due_on']).select('n.id', 'n.outstanding', 'n.due_on', 'i.student_id', 'i.invoice_number', 's.student_number');
   const charges = due.map((d) => ({ ...d, penalty: policy.type === 'fixed' ? policy.value : money(Math.round((cents(d.outstanding) * policy.value) / 100)) })).filter((d) => d.penalty > 0);
