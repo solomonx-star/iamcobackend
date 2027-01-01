@@ -62,9 +62,9 @@ export const billClassRules = check(uuid('classId'), optList('fees', 100), body(
 export const billStudentRules = check(uuid('studentId'), optUuid('feeStructureId'), optUuid('termId'));
 const particulars = [text('particulars.*.label', 200), number('particulars.*.amount')];
 export const structureRules = check(oneOf('category', ['all', 'class', 'student']), list('particulars', 100), body('particulars').notEmpty().withMessage('particulars cannot be empty'),
-  ...particulars, optUuid('classId'), optUuid('studentId'));
+  ...particulars, optUuid('classId'), optUuid('studentId'), optText('reason'));
 export const structureUpdateRules = check(body('category').optional().isIn(['all', 'class', 'student']).withMessage('Invalid category'), optList('particulars', 100),
-  body('particulars').optional().notEmpty().withMessage('particulars cannot be empty'), ...particulars, optUuid('classId'), optUuid('studentId'));
+  body('particulars').optional().notEmpty().withMessage('particulars cannot be empty'), ...particulars, optUuid('classId'), optUuid('studentId'), optText('reason'));
 export const paymentRules = check(number('amount', { min: 0.01 }), oneOf('method', ['cash', 'bank_transfer', 'card', 'mobile_money', 'cheque']), optUuid('invoiceId'),
   optText('reference', 200), optText('notes'));
 export const reasonRules = check(text('reason'));
