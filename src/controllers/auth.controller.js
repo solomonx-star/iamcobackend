@@ -19,7 +19,7 @@ export const logout = async (req, res) => {
   });
   res.json({ statusCode: 200, message: 'Logged out successfully' });
 };
-export const getMe = async (req, res) => res.json(await users.userView(req.user.id));
+export const getMe = async (req, res) => res.json(await users.userView(req.user.id, db, { mfa: req.user.mfa }));
 
 export const register = async (req, res) => {
   await users.registerApplicant(req.body, visitor(req));

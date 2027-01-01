@@ -15,11 +15,14 @@ const DUMMY_HASH = bcrypt.hashSync(randomBytes(16).toString('hex'), 12);
 const hashCode = (userId, code) => createHash('sha256').update(`${userId}:${code}`).digest('hex');
 
 // Shape the front end calls AuthUser.
-export const userView = async (userId, conn = db) => {
+// `mfa` is whether this session passed two-step sign-in. Leave it out when looking at someone else's account.
+export const userView = async (userId, conn = db, { mfa } = {}) => {
   const u = await conn('users as u').join('persons as p', 'p.id', 'u.person_id').where('u.id', userId)
     .first('u.*', 'p.first_name', 'p.middle_name', 'p.last_name', 'p.phone', 'p.photo_file_id');
   if (!u) return null;
-  const grants = await loadGrants(userId, conn);
+  const grants = await loadGrants(userId, conn, { mfa: mfa ?? true });
+  const enrolled = Boolean(await conn('user_mfa').where({ user_id: userId }).whereNotNull('enabled_at').first('user_id'));
+  const withheld = mfa === false && (await loadGrants(userId, conn)).length > grants.length;
   const institution = await conn('institution').first('id', 'name', 'logo');
   return {
     _id: u.id,
@@ -37,6 +40,7 @@ export const userView = async (userId, conn = db) => {
     institute: institution && { _id: institution.id, name: institution.name, logo: institution.logo, onboardingCompleted: true },
     roles: [...new Set(grants.map((g) => g.role_code))],
     permissions: [...new Set(grants.flatMap((g) => g.permissions))].sort(),
+    mfa: { enabled: enrolled, setupRequired: withheld },
     createdAt: u.created_at,
     updatedAt: u.updated_at,
   };
@@ -119,6 +123,22 @@ export const resetPassword = async ({ email, code, password }, actor) => {
   }));
 };
 
+// Counted in SQL so that parallel guesses cannot share one count.
+export const recordWrongPassword = (userId) => db('users').where({ id: userId }).update({
+  locked_until: db.raw(`CASE WHEN failed_logins + 1 >= ? THEN now() + interval '${LOCK_MINUTES} minutes' END`, [MAX_FAILED_LOGINS]),
+  failed_logins: db.raw('CASE WHEN failed_logins + 1 >= ? THEN 0 ELSE failed_logins + 1 END', [MAX_FAILED_LOGINS]),
+});
+
+// `mfa` in the token records that this session passed the second step.
+export const completeLogin = async (user, actor, { mfa }) => {
+  await db('users').where({ id: user.id }).update({ last_login_at: db.fn.now() });
+  await audit(db, { ...actor, id: user.id }, 'auth.login', 'user', user.id, { after: { mfa } });
+  const token = jwt.sign({ id: user.id, role: user.portal_role, tv: user.token_version, mfa }, process.env.JWT_SECRET, {
+    algorithm: 'HS256', expiresIn: process.env.JWT_EXPIRES_IN || '12h',
+  });
+  return { token, user: await userView(user.id, db, { mfa }) };
+};
+
 export const login = async ({ email, password }, actor, { superAdminOnly = false } = {}) => {
   const user = await db('users').where({ email }).first();
   const locked = user?.locked_until && user.locked_until > new Date();
@@ -130,23 +150,20 @@ export const login = async ({ email, password }, actor, { superAdminOnly = false
   if (!user) await reject('unknown email');
   if (locked) await reject('locked');
   if (!matches) {
-    // Counted in SQL so that parallel guesses cannot share one count.
-    await db('users').where({ id: user.id }).update({
-      locked_until: db.raw(`CASE WHEN failed_logins + 1 >= ? THEN now() + interval '${LOCK_MINUTES} minutes' END`, [MAX_FAILED_LOGINS]),
-      failed_logins: db.raw('CASE WHEN failed_logins + 1 >= ? THEN 0 ELSE failed_logins + 1 END', [MAX_FAILED_LOGINS]),
-    });
+    await recordWrongPassword(user.id);
     await reject('wrong password');
   }
   if (superAdminOnly && user.portal_role !== 'super_admin') await reject('not a super admin');
   if (user.status === 'pending') throw new HttpError(403, 'Account pending approval');
   if (user.status === 'suspended') throw new HttpError(403, 'Account has been suspended');
 
-  await db('users').where({ id: user.id }).update({ failed_logins: 0, locked_until: null, last_login_at: db.fn.now() });
-  await audit(db, { ...actor, id: user.id }, 'auth.login', 'user', user.id);
-  const token = jwt.sign({ id: user.id, role: user.portal_role, tv: user.token_version }, process.env.JWT_SECRET, {
-    algorithm: 'HS256', expiresIn: process.env.JWT_EXPIRES_IN || '12h',
-  });
-  return { token, user: await userView(user.id) };
+  await db('users').where({ id: user.id }).update({ failed_logins: 0, locked_until: null });
+  if (await db('user_mfa').where({ user_id: user.id }).whereNotNull('enabled_at').first('user_id')) {
+    // Not a session: it has no `id`, and its audience is refused everywhere except POST /auth/mfa/verify.
+    const mfaToken = jwt.sign({ tv: user.token_version }, process.env.JWT_SECRET, { algorithm: 'HS256', expiresIn: '5m', subject: user.id, audience: 'mfa' });
+    return { mfaRequired: true, mfaToken };
+  }
+  return completeLogin(user, actor, { mfa: false });
 };
 
 export const endSessions = (trx, userId) => trx('users').where({ id: userId }).increment('token_version', 1);
