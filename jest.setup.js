@@ -5,3 +5,5 @@ process.env.AUTH_RATE_LIMIT_MAX = '10000';
 process.env.SMTP_HOST = '';
 process.env.DATA_ENCRYPTION_KEY = 'test-encryption-key-that-is-long-enough';
 process.env.PUBLIC_FORM_LIMIT_MAX = '10000';
+process.env.PAYMENT_SIMULATOR = 'on';
+process.env.PAYMENT_PROVIDER_TIMEOUT_MS = '1000';

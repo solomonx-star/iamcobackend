@@ -8,6 +8,7 @@ import { audit } from './audit.service.js';
 import { publicUrl } from './file.service.js';
 import { newStudentNumber } from './student.service.js';
 import { createUser, issueCode } from './user.service.js';
+import { postSalary } from '../finance/payroll.js';
 
 const fullName = (r) => [r.first_name, r.middle_name, r.last_name].filter(Boolean).join(' ');
 
@@ -241,6 +242,7 @@ export const paySalary = (actor, id) => db.transaction(async (trx) => {
   if (s.prepared_by === actor.id) throw new HttpError(403, 'Someone else must pay a salary you prepared');
   if (s.user_id === actor.id) throw new HttpError(403, 'You cannot pay your own salary');
   await trx('salaries').where({ id }).update({ status: 'paid', paid_by: actor.id, paid_date: trx.fn.now() });
+  await postSalary(trx, actor, s);
   await audit(trx, actor, 'salary.paid', 'salary', id, { after: { amount: s.total_amount } });
 });
 // The record stays, marked cancelled.

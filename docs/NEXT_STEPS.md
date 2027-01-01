@@ -4,7 +4,7 @@
 
 1. **Teaching.** Timetables, learning and workload work now. Link each subject to its course offering (`PUT /teaching/subjects/:id/offering`) so that course registration decides who is in the class. Not built: a similarity-check service (flags can hold its percentage and report link), calendar feeds, and attendance taken from a video provider.
 2. **Exams and results.** Built; see [ACADEMICS_API.md](ACADEMICS_API.md). Management must approve a grading policy and name signatories before official documents can be issued. Online exams work without device lockdown, cameras or identity checks. Appoint setters for each exam bank.
-3. **Finance.** Billing, receipts and reversals work now. Instalment plans, scholarships, refunds, reconciliation and online payment are still to build. Application fees have their own small table and should become ordinary invoices.
+3. **Finance.** Built; see [FINANCE.md](FINANCE.md). Left: connect a real payment provider once the College chooses one, and make transcripts and registration check `financial_holds`.
 
 ## Before real student data goes in
 
@@ -23,6 +23,7 @@ The template's original paths answer as before, with these differences:
 - **Buttons must follow `permissions`** from `GET /auth/me`. Being an `admin` is no longer enough on its own.
 - **Marks are published only after they are submitted, moderated and approved.** The publish button answers 409 until then. There is no unpublish; a submitted mark changes through an approval and needs `evidence`.
 - **A salary is paid by someone other than the person who prepared it**, and deleting one cancels it.
+- **Recording a payment that is not cash answers 202** with `status: pending` and no receipt number until someone else verifies it.
 - **Upload fields** are named `file`, as the front end already sends them.
 
 There are no applicant screens yet, and `applicant` is a role the front end does not know.

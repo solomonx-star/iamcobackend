@@ -23,7 +23,8 @@ export const myInvoices = async (req, res) => res.json(await f.invoicesOf((await
 
 export const recordPayment = async (req, res) => {
   const payment = await f.recordPayment(req.user, req.params.studentId, req.body);
-  res.status(201).json({ message: 'Payment recorded', data: payment, payment });
+  const waiting = payment.status === 'pending';
+  res.status(waiting ? 202 : 201).json({ message: waiting ? 'Payment recorded. A receipt follows once someone else verifies it' : 'Payment recorded', data: payment, payment });
 };
 export const studentPayments = async (req, res) => res.json(await f.paymentsOf(req.params.studentId));
 export const myPayments = async (req, res) => res.json(await f.paymentsOf((await ownStudent(req.user)).id));
