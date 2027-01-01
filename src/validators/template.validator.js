@@ -47,7 +47,7 @@ export const gradeRules = check(number('score', { max: 1000 }), optText('feedbac
 export const marksRules = check(uuid('studentId'), uuid('subjectId'), optUuid('classId'), optUuid('termId'), number('marksObtained', { max: 1000 }));
 export const publishRules = check(uuid('classId'), optUuid('termId'));
 export const publishQuery = check(query('classId').isUUID().withMessage('classId is required'), ...queryIds('termId'));
-export const resultChangeRules = check(number('marksObtained', { max: 1000 }), text('reason'));
+export const resultChangeRules = check(number('marksObtained', { max: 1000 }), text('reason'), text('evidence'));
 
 export const feeItemRules = check(list('fees', 100), body('fees').notEmpty().withMessage('fees cannot be empty'), text('fees.*.title', 200), number('fees.*.amount'));
 export const billClassRules = check(uuid('classId'), optList('fees', 100), body('fees').optional().notEmpty().withMessage('fees cannot be empty'), uuid('fees.*.fee'), number('fees.*.amount'),

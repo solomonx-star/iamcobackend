@@ -79,19 +79,3 @@ export const resubmit = submission((r) => t.resubmit(r.user, r.params.submission
 export const gradeSubmission = submission((r) => t.gradeSubmission(r.user, r.params.submissionId, r.body), 200, 'Submission graded');
 export const submissionsFor = list((r) => t.submissionsFor(r.user, r.params.assignmentId));
 export const mySubmissions = mine((id) => t.mySubmissions(id));
-
-// Results
-export const assignMarks = async (req, res) => {
-  const data = await t.assignMarks(req.user, req.body);
-  res.json({ statusCode: 200, message: 'Marks saved. They are visible to the student once published', data, result: data });
-};
-export const results = list((r) => t.resultsOf(r.user, { ...r.params, termId: r.query.termId }));
-export const myResults = mine((id, r) => t.myResults(id, r.query));
-export const publishStatus = list((r) => t.publishStatus(r.user, r.query));
-export const publishResults = async (req, res) => {
-  const count = await t.publishResults(req.user, req.body);
-  res.json({ message: `${count} results published`, count });
-  deliver();
-};
-export const requestResultChange = async (req, res) =>
-  res.status(202).json({ message: 'Sent for approval', data: out(await t.requestResultChange(req.user, req.params.id, req.body)) });

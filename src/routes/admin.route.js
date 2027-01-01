@@ -3,6 +3,7 @@ import { Router } from 'express';
 import * as fees from '../controllers/fee.controller.js';
 import { getInstitution, updateInstitution } from '../controllers/governance.controller.js';
 import * as people from '../controllers/people.controller.js';
+import * as r from '../controllers/result.controller.js';
 import * as t from '../controllers/teaching.controller.js';
 import { requestAccess, sendReset } from '../controllers/user.controller.js';
 import auth, { requireGlobalPermission as global } from '../middlewares/auth.js';
@@ -37,12 +38,12 @@ router.get('/classes/:id', ids('id'), t.getClass);
 router.get('/classes/:classId/students', ids('classId'), t.classStudents);
 router.get('/assignments', t.allAssignments);
 
-router.post('/result/assign-marks', v.marksRules, t.assignMarks);
-router.get('/results/class/:classId', ids('classId'), v.classQuery, t.results);
-router.get('/results/subject/:subjectId', ids('subjectId'), v.classQuery, t.results);
-router.get('/results/publish-status', v.publishQuery, t.publishStatus);
-router.patch('/results/publish', v.publishRules, t.publishResults);
-router.post('/results/:id/change-requests', ids('id'), v.resultChangeRules, t.requestResultChange);
+router.post('/result/assign-marks', v.marksRules, r.assignMarks);
+router.get('/results/class/:classId', ids('classId'), v.classQuery, r.results);
+router.get('/results/subject/:subjectId', ids('subjectId'), v.classQuery, r.results);
+router.get('/results/publish-status', v.publishQuery, r.publishStatus);
+router.patch('/results/publish', v.publishRules, r.publishResults);
+router.post('/results/:id/change-requests', ids('id'), v.resultChangeRules, r.requestResultChange);
 
 router.get('/fees', global('fees.read'), fees.listFeeItems);
 router.post('/fees/create', global('fees.manage'), v.feeItemRules, fees.createFeeItems);
