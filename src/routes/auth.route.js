@@ -1,8 +1,9 @@
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import * as c from '../controllers/auth.controller.js';
+import * as mfa from '../controllers/mfa.controller.js';
 import auth from '../middlewares/auth.js';
-import { codeRules, emailRules, loginRules, registerRules, resetRules } from '../validators/auth.validator.js';
+import { codeRules, emailRules, loginRules, mfaCodeRules, mfaVerifyRules, passwordRules, registerRules, resetRules } from '../validators/auth.validator.js';
 
 const router = Router();
 
@@ -21,5 +22,11 @@ router.post('/verify-email', credentialLimiter, auth, codeRules, c.verifyEmail);
 router.post('/resend-code', credentialLimiter, auth, c.resendCode);
 router.post('/forgot-password', credentialLimiter, emailRules, c.forgotPassword);
 router.post('/reset-password', credentialLimiter, resetRules, c.resetPassword);
+
+router.post('/mfa/verify', credentialLimiter, mfaVerifyRules, mfa.verify);
+router.post('/mfa/setup', credentialLimiter, auth, passwordRules, mfa.setup);
+router.post('/mfa/enable', credentialLimiter, auth, codeRules, mfa.enable);
+router.post('/mfa/recovery-codes', credentialLimiter, auth, codeRules, mfa.recoveryCodes);
+router.post('/mfa/disable', credentialLimiter, auth, mfaCodeRules, mfa.disable);
 
 export default router;

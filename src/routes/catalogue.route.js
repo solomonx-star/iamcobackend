@@ -31,6 +31,8 @@ router.get('/curricula/:id', auth, staff, ids('id'), c.getCurriculum);
 router.patch('/curricula/:id', auth, need('catalogue.manage'), ids('id'), check(optDate('effectiveFrom'), optList('courses'),
   body('courses.*.courseId').isUUID().withMessage('Each course needs a valid courseId')), c.updateCurriculum);
 router.post('/curricula/:id/submit', auth, need('catalogue.manage'), ids('id'), check(text('reason')), c.submitCurriculum);
+router.post('/curricula/:id/retire', auth, need('catalogue.manage'), ids('id'), check(text('reason')), c.retireCurriculum);
+router.post('/programmes/:id/activation-requests', auth, need('catalogue.manage'), ids('id'), check(text('reason')), c.requestActivation);
 
 router.get('/terms', auth, c.listTerms);
 router.post('/terms', auth, need('calendar.manage'), check(uuid('academicYearId'), text('name', 50), date('startsOn'), date('endsOn'),
@@ -50,7 +52,8 @@ router.post('/application-forms', auth, need('intakes.manage'), check(text('name
   optList('fields', 200), optList('documents', 50), optList('requirements', 50)), c.saveForm);
 
 router.post('/course-offerings', auth, need('offerings.manage'), check(uuid('courseId'), uuid('termId'), uuid('campusId'), optUuid('cohortId'), count('capacity'),
-  optText('section', 10), body('deliveryMode').optional().isIn(MODES), optList('meetings', 20), body('meetings.*.weekday').isInt({ min: 1, max: 7 }),
+  optText('section', 10), body('deliveryMode').optional().isIn(MODES),
+  body('studyPattern').optional({ values: 'null' }).isIn(['morning', 'afternoon', 'evening', 'weekend', 'intensive', 'mixed']).withMessage('Unknown study pattern'), optList('meetings', 20), body('meetings.*.weekday').isInt({ min: 1, max: 7 }),
   body(['meetings.*.startsAt', 'meetings.*.endsAt']).matches(/^([01]\d|2[0-3]):[0-5]\d$/).withMessage('Times must be HH:MM')), c.createOffering);
 
 export default router;

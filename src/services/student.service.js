@@ -1,5 +1,6 @@
 import { randomBytes } from 'crypto';
 import db from '../config/db.js';
+import { assertNotHeld } from '../finance/adjustments.js';
 import HttpError from '../utils/httpError.js';
 import { like, paginate, pick } from '../utils/rows.js';
 import { assertCan, can, scopeQuery } from './access.service.js';
@@ -311,6 +312,7 @@ export const registerCourse = (actor, enrolmentId, { offeringId, overrideReason 
   const own = await assertEnrolmentAccess(trx, actor, e, 'courses.register');
   if (own && overrideReason) throw new HttpError(403, 'Only staff can override registration rules');
   if (e.status !== 'active') throw new HttpError(409, 'Only an active enrolment can register for courses');
+  await assertNotHeld(trx, e.student_id, 'registration');
 
   const o = await trx('course_offerings').where({ id: offeringId }).forUpdate().first();
   if (!o || o.status !== 'open') throw new HttpError(409, 'This course is not open for registration');
